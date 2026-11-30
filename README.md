@@ -1,68 +1,102 @@
 # Studio Flow SaaS — CRM, Operacional & Financeiro (Piercing & Tatuagem)
 
-Plataforma SaaS B2B **multi-tenant** voltada para estúdios de **Body Piercing** (MVP) e preparada de forma **modular** para ativação por estúdio do módulo de **Tatuagem** sem refatoração estrutural.
+Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), Estoque/Kardex, PDV, Comissões e Gestão Financeira voltada para estúdios de **Body Piercing** (MVP completo em produção) e arquitetada de forma **modular** para ativação por estúdio do módulo de **Tatuagem** sem refatoração estrutural.
 
-## Arquitetura do Monorepo
+---
 
-- `/backend`: Python 3.12+, FastAPI, SQLAlchemy 2.0 Async, Alembic, Pydantic v2, Argon2id (`pwdlib`), JWT em memória + Refresh Token rotativo em cookie `HttpOnly`.
-- `/frontend`: React 18 + TypeScript + Vite + Tailwind CSS + TanStack Query + componentes acessíveis inspirados em `shadcn/ui`.
-- `docker-compose.yml`: PostgreSQL 16 + API FastAPI + Frontend Vite.
+## Documentação Técnica (Documentação Viva)
 
-## Destaques do MVP Completo (Fases 1 a 4)
+- **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
+- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **21 tabelas** PostgreSQL, índices parciais, constraints `CHECK`, histórico de migrations Alembic (`0001` a `0005`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE` e snapshots contábeis).
+- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 5 no padrão *Keep a Changelog*.
 
-1. **Identidade Global + Multi-Estúdio (`users` + `studio_memberships`):**
-   - Login único por e-mail e senha.
-   - 1 vínculo ativo: emite sessão imediata para o `studio_id`.
-   - 2+ vínculos ativos: exibe seletor de estúdio no login e permite troca de contexto em tempo real (`/api/v1/auth/switch-studio`).
-2. **Isolamento Multi-Tenant Anti-IDOR:**
-   - `with_loader_criteria` automático em `SELECT` ORM + `BaseTenantRepository` filtrando explicitamente `studio_id` em `SELECT`, `INSERT`, `UPDATE`, `SOFT DELETE` e `DELETE`.
-3. **Governança Comercial SaaS:**
-   - Controle de `subscription_status` (`TRIAL | ACTIVE | PAST_DUE | SUSPENDED`), `trial_ends_at`, `timezone` (padrão `America/Sao_Paulo`), `enabled_modules` e `commission_deducts_payment_fee`.
-   - Bloqueio automático de estúdios suspensos (`STUDIO_SUSPENDED`) ou inativos (`STUDIO_INACTIVE`).
-   - SuperAdmin global (`is_superadmin`) via CLI/seed e painel `/admin`.
-4. **CRM de Clientes (`clients`):**
-   - Busca rápida por nome, e-mail ou WhatsApp normalizado (índice único parcial ativo por estúdio), tags e origem do lead.
-   - Cálculo de maioridade no fuso do estúdio e exigência obrigatória de dados do responsável legal para menores de 18 anos.
-5. **Módulo Piercing — Catálogo e Estoque/Kardex (`piercing_services`, `piercing_products`, `inventory_movements`):**
-   - Catálogo de perfurações por local anatômico com duração, preço base e recomendação de downsize.
-   - Estoque de joias (Titânio ASTM F136, Ouro 18k, calibre, tamanho) e insumos pós-piercing com Kardex imutável (`SELECT ... FOR UPDATE`), bloqueio de edição direta de saldo e omissão estrita de custos (`cost_price` / `unit_cost_snapshot`) para `RECEPTION` e `PROFESSIONAL`.
-6. **Agenda Operacional com Sinal, Anamnese Versionada (LGPD) & Ficha Técnica/Downsize:**
-   - Agenda diária e semanal no fuso do estúdio (`appointments`) com bloqueio de conflito de horário por profissional, escopo individual para `PROFESSIONAL` e registro dedicado de sinal sem duplicidade.
-   - Fichas de anamnese versionadas (`anamnesis_templates`, `anamnesis_records`) estritamente imutáveis após aceite (`409 ANAMNESIS_IMMUTABLE`), trilha `READ_SENSITIVE` em `audit_logs` e link público temporário de uso único (`/anamnese/:token`) para assinatura no celular.
-   - Registro técnico (`piercing_procedures`) com lote de autoclave, lembretes automáticos de retorno para downsize e envio rápido via WhatsApp (sem baixa duplicada de estoque antes do PDV).
-7. **PDV com Baixa Atômica, Comissões, Livro-Caixa Imutável, Estornos & Dashboard DRE:**
-   - Precisão estrita em `Decimal` (`NUMERIC(12,2)` com `ROUND_HALF_UP`), sem uso de `float`.
-   - Fechamento de vendas no PDV (`/pos` e `POST /api/v1/finance/sales`) avulso ou vinculado a agendamento, abatendo sinais pagos (`PAID -> APPLIED_TO_SALE`) sem duplicidade contábil, bloqueando e debitando joias com `SELECT ... FOR UPDATE` (`OUT_SALE` no Kardex) e suportando split em múltiplos meios de pagamento com cálculo automático de taxas.
-   - Motor de comissões (`commissions`) com percentuais independentes para serviços e produtos, suporte a `studios.commission_deducts_payment_fee`, repasse em lote único (`COMMISSION_PAYOUT`) e ajuste negativo automático quando uma venda já paga ao profissional é estornada.
-   - Livro-caixa imutável (`financial_transactions`), Caixa Operacional do Dia para recepção sem vazamento de CMV/lucro, e Dashboard Executivo com DRE Simplificada exclusivo para `OWNER`.
+---
 
-## Como Subir via Docker
+## Stack Tecnológica
+
+- **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
+- **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
+- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `httpx` (23 suítes cobrindo segurança, multi-tenancy, LGPD, Kardex e contabilidade), Docker & Docker Compose.
+
+---
+
+## Pré-Requisitos
+
+- **Com Docker (recomendado):** Docker Engine 24+ e Docker Compose v2+.
+- **Execução Local (sem Docker):** Python 3.12+, Node.js 20+ (`npm`) e PostgreSQL 16+.
+
+---
+
+## Variáveis de Ambiente Principais (`.env`)
+
+Copie `.env.example` para `.env` antes de iniciar. Principais grupos de configuração:
+
+| Variável | Padrão (`.env.example`) | Finalidade |
+| :--- | :--- | :--- |
+| `APP_ENV` | `development` | Ambiente (`development`, `test`, `staging`, `production`). Em `production`, ativa HSTS e exige `COOKIE_SECURE=true`, `JWT_SECRET_KEY` forte e `CORS_ORIGINS` explícito. |
+| `DATABASE_URL` | `postgresql+asyncpg://...` | String de conexão assíncrona do PostgreSQL 16. |
+| `JWT_SECRET_KEY` | *(chave dev)* | Segredo de assinatura JWT (`openssl rand -hex 32` em produção). |
+| `COOKIE_SECURE` | `false` | Define flag `Secure` no cookie `HttpOnly` de Refresh Token (`true` em HTTPS/produção). |
+| `CORS_ORIGINS` | `http://localhost:5173,...` | Origens permitidas separadas por vírgula (`*` é bloqueado). |
+| `TRUSTED_PROXY_IPS` | *(vazio)* | IPs/CIDRs de proxies reversos confiáveis (ex.: `10.0.0.0/8,172.16.0.0/12`) autorizados a enviar `X-Forwarded-For` / `X-Real-IP`. |
+| `MAIL_PROVIDER` | `console` | `console` (loga no terminal em dev/teste) ou `smtp` (envio real com `STARTTLS`). |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | `localhost` / `587` | Parâmetros do servidor SMTP transacional para recuperação de senha. |
+| `FRONTEND_BASE_URL` | `http://localhost:5173` | URL base usada nos links de redefinição de senha (`/redefinir-senha?token=...`). |
+| `AUTO_SEED_SUPERADMIN` | `true` | Quando `true`, garante a criação do SuperAdmin global no startup usando `SUPERADMIN_EMAIL` e `SUPERADMIN_PASSWORD`. |
+
+---
+
+## Como Executar com Docker
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-- **Frontend:** http://localhost:5173
-- **API / Swagger Docs:** http://localhost:8000/docs
+- **Aplicação Web (Frontend):** http://localhost:5173
+- **Documentação Interativa API (Swagger):** http://localhost:8000/docs
+- **Healthchecks Operacionais:** http://localhost:8000/health/live e http://localhost:8000/health/ready
 
-### Criar ou Promover SuperAdmin via CLI
+### Como Acessar para Testar
+1. **Operação Completa de Estúdio (`OWNER`):** Acesse http://localhost:5173/onboarding (ou clique em **"Criar conta do estúdio"** na tela de login) para criar seu estúdio com o módulo Piercing e taxas padrão já configurados.
+2. **Painel Global SaaS (`SUPERADMIN`):** Use as credenciais iniciais definidas no seu `.env` (veja `.env.example`) para gerenciar estúdios em `/admin`.
+
+### Comandos Úteis de Banco e CLI no Docker
 
 ```bash
+# Aplicar migrations pendentes manualmente
+docker compose exec backend alembic upgrade head
+
+# Criar ou promover um SuperAdmin via CLI
 docker compose exec backend python -m app.cli seed-superadmin
 ```
 
-## Como Rodar os Testes Automatizados (Pytest)
+---
 
-Via container Docker:
-
-```bash
-docker compose exec backend pytest -v
-```
-
-Ou localmente via ambiente virtual Python (`backend/.venv`):
+## Como Executar Localmente (Desenvolvimento)
 
 ```powershell
+# 1. Backend
 cd backend
-.\.venv\Scripts\pytest.exe -v
+python -m venv .venv
+.\.venv\Scripts\pip install -e ".[dev]"
+.\.venv\Scripts\alembic upgrade head
+.\.venv\Scripts\uvicorn app.main:app --reload --port 8000
+
+# 2. Frontend (em outro terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## Testes Automatizados e Build de Produção
+
+```powershell
+# Suíte completa Pytest (Fases 1 a 5: Auth, Multi-Tenancy, LGPD, Kardex, PDV, DRE, Hardening)
+.\backend\.venv\Scripts\pytest.exe -v backend\tests
+
+# Verificação estrita TypeScript + Build de Produção Vite
+npm --prefix frontend run build
 ```

@@ -8,7 +8,7 @@ from app.domains.core.anamnesis.models import (
     AnamnesisTemplate,
 )
 from app.domains.core.appointments.models import Appointment
-from app.domains.core.auth.models import RefreshToken
+from app.domains.core.auth.models import PasswordResetToken, RefreshToken
 from app.domains.core.clients.models import Client
 from app.domains.core.finance.models import (
     Commission,
@@ -30,6 +30,7 @@ __all__ = [
     "User",
     "StudioMembership",
     "RefreshToken",
+    "PasswordResetToken",
     "AuditLog",
     "Client",
     "Appointment",

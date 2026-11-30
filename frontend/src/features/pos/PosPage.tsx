@@ -13,6 +13,7 @@ import {
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useAuth } from "@/features/auth/AuthContext";
+import { SaleReceiptModal } from "@/features/finance/SaleReceiptModal";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatCurrencyBRL } from "@/lib/dates";
 import type {
@@ -88,6 +89,7 @@ export function PosPage() {
   const [completedSale, setCompletedSale] = React.useState<SaleRecord | null>(
     null
   );
+  const [receiptSaleId, setReceiptSaleId] = React.useState<string | null>(null);
   const hydratedAppointmentRef = React.useRef<string | null>(null);
 
   const hasPiercing = Boolean(
@@ -967,6 +969,12 @@ export function PosPage() {
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
+                variant="secondary"
+                onClick={() => setReceiptSaleId(completedSale.id)}
+              >
+                Comprovante &amp; Pós-Piercing
+              </Button>
+              <Button
                 variant="outline"
                 onClick={() => navigate("/finance/cashflow")}
               >
@@ -977,6 +985,11 @@ export function PosPage() {
           </div>
         )}
       </ModalDialog>
+
+      <SaleReceiptModal
+        saleId={receiptSaleId}
+        onClose={() => setReceiptSaleId(null)}
+      />
     </div>
   );
 }

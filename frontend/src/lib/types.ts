@@ -44,6 +44,20 @@ export type FinancialTransactionCategory =
   | "REFUND_OUTFLOW"
   | "MANUAL_REVERSAL";
 export type CashFlowDirection = "INFLOW" | "OUTFLOW";
+export type AuditAction =
+  | "CREATE"
+  | "UPDATE"
+  | "SOFT_DELETE"
+  | "READ_SENSITIVE"
+  | "LOGIN"
+  | "SWITCH_STUDIO"
+  | "REFUND"
+  | "INVENTORY_MOVEMENT"
+  | "DEPOSIT_RECEIVED"
+  | "DEPOSIT_REFUNDED"
+  | "COMMISSION_PAYOUT"
+  | "PASSWORD_RESET"
+  | "PASSWORD_CHANGED";
 
 export interface AuthenticatedUserSummary {
   id: string;
@@ -477,4 +491,77 @@ export interface ExecutiveDashboardData {
   average_ticket: string;
   by_payment_method: PaymentMethodBreakdownItem[];
   by_professional: ProfessionalPerformanceItem[];
+}
+
+export interface SaleReceiptLineItem {
+  id: string;
+  item_kind: SaleItemKind;
+  description: string;
+  quantity: number;
+  unit_price: string;
+  discount_amount: string;
+  total_item_amount: string;
+}
+
+export interface SaleReceiptPaymentItem {
+  id: string;
+  method: PaymentMethodCode;
+  is_deposit: boolean;
+  amount: string;
+  paid_at: string;
+}
+
+export interface SaleReceiptAftercareItem {
+  service_id: string;
+  service_name: string;
+  anatomical_site: string;
+  aftercare_instructions: string | null;
+  return_days_downsize: number | null;
+}
+
+export interface SaleReceiptData {
+  sale_id: string;
+  receipt_code: string;
+  status: SaleStatus;
+  competence_date: string;
+  issued_at: string;
+  studio_name: string;
+  studio_document: string | null;
+  studio_phone: string | null;
+  timezone: string;
+  client_name: string | null;
+  client_whatsapp: string | null;
+  professional_name: string | null;
+  subtotal_amount: string;
+  discount_amount: string;
+  deposit_deducted_amount: string;
+  total_due_amount: string;
+  notes: string | null;
+  items: SaleReceiptLineItem[];
+  payments: SaleReceiptPaymentItem[];
+  aftercare_guides: SaleReceiptAftercareItem[];
+  downsize_reminder_date: string | null;
+}
+
+export interface AuditLogItem {
+  id: string;
+  studio_id: string;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  entity_name: string;
+  entity_id: string;
+  action: AuditAction;
+  metadata_diff: Record<string, unknown> | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+}
+
+export interface AuditLogPage {
+  total: number;
+  offset: number;
+  limit: number;
+  timezone: string;
+  items: AuditLogItem[];
 }

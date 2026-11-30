@@ -291,3 +291,62 @@ class ExecutiveDashboardResponse(BaseModel):
     average_ticket: Decimal
     by_payment_method: list[PaymentMethodBreakdownItem]
     by_professional: list[ProfessionalPerformanceItem]
+
+
+class SaleReceiptLineItem(BaseModel):
+    """Linha do comprovante de venda — sem campos de custo ou comissão."""
+
+    id: uuid.UUID
+    item_kind: SaleItemKind
+    description: str
+    quantity: int
+    unit_price: Decimal
+    discount_amount: Decimal
+    total_item_amount: Decimal
+
+
+class SaleReceiptPaymentItem(BaseModel):
+    """Pagamento exibido ao cliente no recibo — sem taxas internas de adquirência."""
+
+    id: uuid.UUID
+    method: PaymentMethodCode
+    is_deposit: bool
+    amount: Decimal
+    paid_at: datetime
+
+
+class SaleReceiptAftercareItem(BaseModel):
+    service_id: uuid.UUID
+    service_name: str
+    anatomical_site: str
+    aftercare_instructions: str | None
+    return_days_downsize: int | None
+
+
+class SaleReceiptResponse(BaseModel):
+    """
+    Comprovante de Venda + Orientações Pós-Piercing (OWNER e RECEPTION).
+    Omite estritamente cost_price, unit_cost_snapshot, total_cost_snapshot e comissões.
+    """
+
+    sale_id: uuid.UUID
+    receipt_code: str
+    status: SaleStatus
+    competence_date: date
+    issued_at: datetime
+    studio_name: str
+    studio_document: str | None
+    studio_phone: str | None
+    timezone: str
+    client_name: str | None
+    client_whatsapp: str | None
+    professional_name: str | None
+    subtotal_amount: Decimal
+    discount_amount: Decimal
+    deposit_deducted_amount: Decimal
+    total_due_amount: Decimal
+    notes: str | None
+    items: list[SaleReceiptLineItem]
+    payments: list[SaleReceiptPaymentItem]
+    aftercare_guides: list[SaleReceiptAftercareItem]
+    downsize_reminder_date: date | None

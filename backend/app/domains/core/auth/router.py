@@ -8,18 +8,23 @@ from app.core.rate_limit import rate_limit_auth
 from app.core.rbac import AuthenticatedPrincipal, get_current_principal
 from app.domains.core.auth.schemas import (
     AuthSessionResponse,
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
+    ResetPasswordRequest,
     SelectStudioRequest,
     StudioMembershipOption,
     SwitchStudioRequest,
 )
 from app.domains.core.auth.service import (
+    change_authenticated_user_password,
     get_current_session_info,
     login_user,
     logout_user,
     refresh_session_token,
+    request_password_reset,
+    reset_password_with_token,
     select_studio_session,
     switch_studio_session,
 )
@@ -97,11 +102,51 @@ async def logout_endpoint(
     dependencies=[Depends(rate_limit_auth("forgot_password"))],
 )
 async def forgot_password_endpoint(
-    _payload: ForgotPasswordRequest,
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
+    await request_password_reset(db, payload, request=request)
     # Resposta constante para impedir enumeração de e-mails cadastrados
     return MessageResponse(
         message="Se o e-mail estiver cadastrado, enviaremos as instruções de redefinição de senha."
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit_auth("reset_password"))],
+)
+async def reset_password_endpoint(
+    payload: ResetPasswordRequest,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    await reset_password_with_token(
+        db, payload, request=request, response=response
+    )
+    return MessageResponse(
+        message="Senha redefinida com sucesso. Todas as sessões anteriores foram encerradas."
+    )
+
+
+@router.post(
+    "/change-password",
+    response_model=MessageResponse,
+)
+async def change_password_endpoint(
+    payload: ChangePasswordRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    await change_authenticated_user_password(
+        db, principal, payload, request=request
+    )
+    return MessageResponse(
+        message="Sua senha foi atualizada e outras sessões ativas foram desconectadas."
     )
 
 

@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
 import { AnamnesisPage } from "@/features/anamnesis/AnamnesisPage";
 import { PublicAnamnesisPage } from "@/features/anamnesis/PublicAnamnesisPage";
 import { AppointmentsPage } from "@/features/appointments/AppointmentsPage";
+import { AuditLogsPage } from "@/features/audit/AuditLogsPage";
+import { AccountSecurityPage } from "@/features/auth/AccountSecurityPage";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { OnboardingPage } from "@/features/auth/OnboardingPage";
+import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { ClientsPage } from "@/features/clients/ClientsPage";
 import { CommissionsPage } from "@/features/finance/CommissionsPage";
 import { FinanceCashflowPage } from "@/features/finance/FinanceCashflowPage";
@@ -86,14 +91,17 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            {/* Rotas Públicas */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/onboarding" element={<OnboardingPage />} />
-            <Route path="/anamnese/:token" element={<PublicAnamnesisPage />} />
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              {/* Rotas Públicas */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/onboarding" element={<OnboardingPage />} />
+              <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+              <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
+              <Route path="/anamnese/:token" element={<PublicAnamnesisPage />} />
 
             {/* Rotas Operacionais Protegidas */}
             <Route
@@ -152,6 +160,15 @@ export function App() {
                 }
               />
               <Route path="/team" element={<TeamPage />} />
+              <Route path="/account" element={<AccountSecurityPage />} />
+              <Route
+                path="/audit-logs"
+                element={
+                  <OwnerRoute>
+                    <AuditLogsPage />
+                  </OwnerRoute>
+                }
+              />
               <Route
                 path="/settings"
                 element={
@@ -175,5 +192,6 @@ export function App() {
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

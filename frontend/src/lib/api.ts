@@ -113,7 +113,21 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    throw await parseError(res);
+    const apiErr = await parseError(res);
+    if (
+      res.status === 403 &&
+      (apiErr.code === "STUDIO_SUSPENDED" || apiErr.code === "STUDIO_INACTIVE") &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/auth/login") &&
+      !path.startsWith("/auth/select-studio")
+    ) {
+      window.dispatchEvent(
+        new CustomEvent("crm:studio-blocked", {
+          detail: { code: apiErr.code, detail: apiErr.detail },
+        })
+      );
+    }
+    throw apiErr;
   }
 
   if (res.status === 204) {

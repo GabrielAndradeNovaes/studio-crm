@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   ArrowDownCircle,
   ArrowUpCircle,
+  FileText,
   Plus,
   RotateCcw,
   ShoppingBag,
@@ -13,6 +14,7 @@ import { AccessibleTabs } from "@/components/ui/AccessibleTabs";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { useAuth } from "@/features/auth/AuthContext";
+import { SaleReceiptModal } from "@/features/finance/SaleReceiptModal";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   formatCurrencyBRL,
@@ -84,6 +86,7 @@ export function FinanceCashflowPage() {
     React.useState<SaleRecord | null>(null);
   const [refundSaleReason, setRefundSaleReason] = React.useState("");
   const [refundDepositToo, setRefundDepositToo] = React.useState(false);
+  const [receiptSaleId, setReceiptSaleId] = React.useState<string | null>(null);
   const [modalError, setModalError] = React.useState<string | null>(null);
 
   const ledgerQuery = useQuery({
@@ -347,6 +350,7 @@ export function FinanceCashflowPage() {
                       "--label-3": '"Itens"',
                       "--label-4": '"Sinal Abatido"',
                       "--label-5": '"Checkout"',
+                      "--label-6": '"Recibo"',
                     } as React.CSSProperties
                   }
                 >
@@ -357,6 +361,7 @@ export function FinanceCashflowPage() {
                       <th className="px-3 py-2.5">Itens</th>
                       <th className="px-3 py-2.5">Sinal Abatido</th>
                       <th className="px-3 py-2.5">Cobrado no Checkout</th>
+                      <th className="px-3 py-2.5">Recibo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -391,6 +396,19 @@ export function FinanceCashflowPage() {
                         <td className="px-3 py-2.5 font-semibold">
                           {formatCurrencyBRL(s.total_due_amount)}
                         </td>
+                        <td className="px-3 py-2.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setReceiptSaleId(s.id)}
+                          >
+                            <FileText
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Comprovante
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -422,6 +440,10 @@ export function FinanceCashflowPage() {
           </Link>
         </div>
         {dailyRegisterSection}
+        <SaleReceiptModal
+          saleId={receiptSaleId}
+          onClose={() => setReceiptSaleId(null)}
+        />
       </div>
     );
   }
@@ -718,8 +740,16 @@ export function FinanceCashflowPage() {
                 )}
               </div>
 
-              {sale.status === "COMPLETED" && (
-                <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setReceiptSaleId(sale.id)}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Comprovante
+                </Button>
+                {sale.status === "COMPLETED" && (
                   <Button
                     size="sm"
                     variant="destructive"
@@ -733,8 +763,8 @@ export function FinanceCashflowPage() {
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     Estornar Venda
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </Card>
         ))}
@@ -1020,6 +1050,11 @@ export function FinanceCashflowPage() {
           </div>
         </form>
       </ModalDialog>
+
+      <SaleReceiptModal
+        saleId={receiptSaleId}
+        onClose={() => setReceiptSaleId(null)}
+      />
     </div>
   );
 }

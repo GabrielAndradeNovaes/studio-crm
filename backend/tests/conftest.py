@@ -14,6 +14,7 @@ os.environ["AUTO_SEED_SUPERADMIN"] = "false"
 
 import app.models_registry  # noqa: E402, F401
 from app.core.database import Base, get_db  # noqa: E402
+from app.core.mailer import clear_console_outbox  # noqa: E402
 from app.core.rate_limit import rate_limiter  # noqa: E402
 from app.main import create_app  # noqa: E402
 
@@ -21,6 +22,7 @@ from app.main import create_app  # noqa: E402
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     rate_limiter.reset()
+    clear_console_outbox()
     test_db_url = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
     if test_db_url.startswith("sqlite"):

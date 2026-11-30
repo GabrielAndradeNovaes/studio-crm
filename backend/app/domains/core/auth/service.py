@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from fastapi import Request, Response
@@ -10,7 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.enums import AuditAction, SubscriptionStatus
-from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.exceptions import (
+    DomainValidationError,
+    ForbiddenError,
+    UnauthorizedError,
+)
+from app.core.mailer import send_password_reset_email
 from app.core.rate_limit import get_client_ip
 from app.core.rbac import AuthenticatedPrincipal, assert_studio_operational
 from app.core.security import (
@@ -19,6 +25,7 @@ from app.core.security import (
     create_studio_selection_token,
     decode_jwt_token,
     generate_refresh_token_raw,
+    hash_password,
     hash_refresh_token,
     refresh_token_expires_at,
     set_refresh_cookie,
@@ -26,11 +33,14 @@ from app.core.security import (
 )
 from app.core.tenancy import bypass_tenant_filter
 from app.core.timezone import utcnow
-from app.domains.core.auth.models import RefreshToken
+from app.domains.core.auth.models import PasswordResetToken, RefreshToken
 from app.domains.core.auth.schemas import (
     AuthenticatedUserSummary,
     AuthSessionResponse,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
+    ResetPasswordRequest,
     SelectStudioRequest,
     StudioMembershipOption,
     SwitchStudioRequest,
@@ -511,3 +521,188 @@ async def get_current_session_info(
         current_studio=current_option,
         available_studios=options,
     )
+
+
+async def request_password_reset(
+    session: AsyncSession,
+    payload: ForgotPasswordRequest,
+    *,
+    request: Request,
+) -> None:
+    """
+    Gera token único SHA-256 com TTL de 30 minutos e dispara e-mail caso o usuário exista
+    e esteja ativo. Nunca levanta erro de usuário inexistente para impedir enumeração.
+    """
+    user = await get_user_by_email(session, payload.email)
+    if user is None or not user.is_active or user.deleted_at is not None:
+        return
+
+    settings = get_settings()
+    now = utcnow()
+
+    with bypass_tenant_filter():
+        await session.execute(
+            sa.update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )
+
+    raw_token = secrets.token_urlsafe(36)
+    token_hash = hash_refresh_token(raw_token)
+    expires_at = now + timedelta(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES)
+
+    reset_entry = PasswordResetToken(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+        requested_ip=get_client_ip(request),
+    )
+    session.add(reset_entry)
+    await session.commit()
+
+    await send_password_reset_email(
+        to_email=user.email,
+        user_name=user.name,
+        raw_token=raw_token,
+    )
+
+
+async def reset_password_with_token(
+    session: AsyncSession,
+    payload: ResetPasswordRequest,
+    *,
+    request: Request,
+    response: Response,
+) -> None:
+    token_hash = hash_refresh_token(payload.token.strip())
+    now = utcnow()
+
+    with bypass_tenant_filter():
+        record = (
+            await session.execute(
+                sa.select(PasswordResetToken).where(
+                    PasswordResetToken.token_hash == token_hash
+                )
+            )
+        ).scalar_one_or_none()
+
+    if (
+        record is None
+        or record.used_at is not None
+        or _ensure_utc(record.expires_at) <= now
+    ):
+        raise DomainValidationError(
+            detail="Link de redefinição inválido, expirado ou já utilizado.",
+            code="INVALID_OR_EXPIRED_RESET_TOKEN",
+        )
+
+    user = await get_user_by_id(session, record.user_id)
+    if user is None or not user.is_active or user.deleted_at is not None:
+        raise DomainValidationError(
+            detail="Conta de usuário inativa ou indisponível.",
+            code="INVALID_OR_EXPIRED_RESET_TOKEN",
+        )
+
+    record.used_at = now
+    user.password_hash = hash_password(payload.new_password)
+    user.updated_at = now
+
+    # Revoga TODAS as sessões de refresh_tokens ativas de todas as famílias do usuário
+    with bypass_tenant_filter():
+        await session.execute(
+            sa.update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user.id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        pairs = list(
+            await list_user_active_memberships_with_studios(session, user.id)
+        )
+
+    if pairs:
+        for _membership, studio in pairs:
+            await record_audit_log(
+                session,
+                studio_id=studio.id,
+                actor_user_id=user.id,
+                entity_name="users",
+                entity_id=user.id,
+                action=AuditAction.PASSWORD_RESET,
+                metadata_diff={"method": "email_reset_token"},
+                request=request,
+            )
+    else:
+        await record_audit_log(
+            session,
+            studio_id=None,
+            actor_user_id=user.id,
+            entity_name="users",
+            entity_id=user.id,
+            action=AuditAction.PASSWORD_RESET,
+            metadata_diff={"method": "email_reset_token"},
+            request=request,
+        )
+
+    await session.commit()
+    clear_refresh_cookie(response)
+
+
+async def change_authenticated_user_password(
+    session: AsyncSession,
+    principal: AuthenticatedPrincipal,
+    payload: ChangePasswordRequest,
+    *,
+    request: Request,
+) -> None:
+    user = await get_user_by_id(session, principal.user_id)
+    if user is None or not user.is_active:
+        raise UnauthorizedError(detail="Usuário inativo.", code="USER_INACTIVE")
+
+    if not verify_password(payload.current_password, user.password_hash):
+        raise UnauthorizedError(
+            detail="A senha atual informada está incorreta.",
+            code="INVALID_CURRENT_PASSWORD",
+        )
+
+    if payload.current_password == payload.new_password:
+        raise DomainValidationError(
+            detail="A nova senha deve ser diferente da senha atual.",
+            code="SAME_PASSWORD",
+        )
+
+    now = utcnow()
+    user.password_hash = hash_password(payload.new_password)
+    user.updated_at = now
+
+    # Revoga todas as OUTRAS sessões ativas do usuário, preservando apenas o cookie atual (se houver)
+    settings = get_settings()
+    raw_cookie = request.cookies.get(settings.REFRESH_COOKIE_NAME)
+    current_cookie_hash = hash_refresh_token(raw_cookie) if raw_cookie else None
+
+    with bypass_tenant_filter():
+        revoke_stmt = sa.update(RefreshToken).where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        if current_cookie_hash is not None:
+            revoke_stmt = revoke_stmt.where(
+                RefreshToken.token_hash != current_cookie_hash
+            )
+        await session.execute(revoke_stmt.values(revoked_at=now))
+
+    await record_audit_log(
+        session,
+        studio_id=principal.studio_id,
+        actor_user_id=user.id,
+        entity_name="users",
+        entity_id=user.id,
+        action=AuditAction.PASSWORD_CHANGED,
+        metadata_diff={"revoked_other_sessions": True},
+        request=request,
+    )
+    await session.commit()

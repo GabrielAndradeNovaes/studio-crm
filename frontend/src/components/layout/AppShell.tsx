@@ -7,10 +7,12 @@ import {
   ContactRound,
   FileSignature,
   Gem,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Percent,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -18,6 +20,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { StudioBlockedScreen } from "@/components/layout/StudioBlockedScreen";
 import { Badge, Button } from "@/components/ui/primitives";
 import { useAuth } from "@/features/auth/AuthContext";
 
@@ -31,6 +34,39 @@ export function AppShell() {
   } = useAuth();
   const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = React.useState(false);
+  const [blockedState, setBlockedState] = React.useState<{
+    code: string;
+    detail: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<{ code: string; detail: string }>;
+      if (custom.detail?.code) {
+        setBlockedState(custom.detail);
+      }
+    };
+    window.addEventListener("crm:studio-blocked", handler);
+    return () => window.removeEventListener("crm:studio-blocked", handler);
+  }, []);
+
+  if (blockedState || (currentStudio && !currentStudio.is_operational)) {
+    const code =
+      blockedState?.code ||
+      (!currentStudio?.is_studio_active
+        ? "STUDIO_INACTIVE"
+        : "STUDIO_SUSPENDED");
+    const detail =
+      blockedState?.detail ||
+      "Este estúdio encontra-se com o acesso operacional suspenso ou desativado.";
+    return (
+      <StudioBlockedScreen
+        code={code}
+        detail={detail}
+        onCleared={() => setBlockedState(null)}
+      />
+    );
+  }
 
   const handleStudioChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextStudioId = e.target.value;
@@ -125,6 +161,11 @@ export function AppShell() {
           },
           ...(currentStudio.role === "OWNER"
             ? [
+                {
+                  to: "/audit-logs",
+                  label: "Auditoria LGPD",
+                  icon: ShieldAlert,
+                },
                 {
                   to: "/settings",
                   label: "Taxas & Estúdio",
@@ -262,10 +303,23 @@ export function AppShell() {
               {user?.name}
             </p>
             <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+            <NavLink
+              to="/account"
+              className={({ isActive }) =>
+                `mt-2.5 flex min-h-[38px] items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium transition ${
+                  isActive
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-border bg-card text-slate-700 hover:bg-secondary"
+                }`
+              }
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              Minha Conta &amp; Senha
+            </NavLink>
             <Button
               variant="outline"
               size="sm"
-              className="mt-3 w-full"
+              className="mt-2 w-full"
               onClick={handleLogout}
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />

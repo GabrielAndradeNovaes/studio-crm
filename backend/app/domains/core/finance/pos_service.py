@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import sqlalchemy as sa
@@ -62,9 +62,14 @@ from app.domains.core.finance.schemas import (
     SaleItemStaffResponse,
     SaleOwnerResponse,
     SalePaymentResponse,
+    SaleReceiptAftercareItem,
+    SaleReceiptLineItem,
+    SaleReceiptPaymentItem,
+    SaleReceiptResponse,
     SaleRefundRequest,
     SaleStaffResponse,
 )
+from app.domains.core.studios.models import Studio
 from app.domains.core.studios.repository import PaymentMethodConfigRepository
 from app.domains.core.users.models import StudioMembership, User
 from app.domains.core.users.repository import StudioMembershipRepository
@@ -754,6 +759,170 @@ async def get_sale_detail(
     repo = SaleRepository(session, tenant.studio_id)
     sale = await repo.get_by_id_or_404(sale_id, detail="Venda não encontrada.")
     return (await serialize_sales_for_role(session, tenant, [sale]))[0]
+
+
+async def get_sale_receipt(
+    session: AsyncSession,
+    tenant: TenantContext,
+    sale_id: uuid.UUID,
+) -> SaleReceiptResponse:
+    """
+    Gera o comprovante comercial da venda + orientações de cuidados pós-piercing.
+    Estritamente isolado por `studio_id` e livre de qualquer dado de custo/margem/comissão.
+    """
+    sale_repo = SaleRepository(session, tenant.studio_id)
+    sale = await sale_repo.get_by_id_or_404(sale_id, detail="Venda não encontrada.")
+
+    with bypass_tenant_filter():
+        studio = (
+            await session.execute(
+                sa.select(Studio).where(Studio.id == tenant.studio_id)
+            )
+        ).scalar_one()
+
+    client_name: str | None = None
+    client_whatsapp: str | None = None
+    if sale.client_id is not None:
+        c_row = (
+            await session.execute(
+                sa.select(Client).where(
+                    Client.studio_id == tenant.studio_id,
+                    Client.id == sale.client_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if c_row is not None:
+            client_name = c_row.full_name
+            client_whatsapp = c_row.whatsapp
+
+    professional_name: str | None = None
+    if sale.professional_id is not None:
+        with bypass_tenant_filter():
+            u_row = (
+                await session.execute(
+                    sa.select(User).where(User.id == sale.professional_id)
+                )
+            ).scalar_one_or_none()
+        if u_row is not None:
+            professional_name = u_row.name
+
+    item_repo = SaleItemRepository(session, tenant.studio_id)
+    s_items = list(await item_repo.list_by_sale_ids([sale.id]))
+
+    pay_repo = PaymentRepository(session, tenant.studio_id)
+    s_payments = list(await pay_repo.list_by_sale_ids([sale.id]))
+    if sale.appointment_id and sale.deposit_deducted_amount > ZERO:
+        dep_pay = await pay_repo.get_deposit_payment_for_appointment(
+            sale.appointment_id
+        )
+        if dep_pay is not None:
+            s_payments.insert(0, dep_pay)
+
+    # Coleta orientações pós-piercing dos serviços incluídos na venda
+    service_ids = list(
+        dict.fromkeys(
+            it.service_id
+            for it in s_items
+            if it.item_kind == SaleItemKind.PIERCING_SERVICE
+            and it.service_id is not None
+        )
+    )
+    aftercare_guides: list[SaleReceiptAftercareItem] = []
+    inferred_downsize_date: date | None = None
+
+    if service_ids:
+        svc_rows = (
+            await session.execute(
+                sa.select(PiercingService).where(
+                    PiercingService.studio_id == tenant.studio_id,
+                    PiercingService.id.in_(service_ids),
+                )
+            )
+        ).scalars().all()
+        svc_map = {sv.id: sv for sv in svc_rows}
+        for sid in service_ids:
+            sv = svc_map.get(sid)
+            if sv is None:
+                continue
+            if sv.aftercare_instructions or sv.return_days_downsize:
+                aftercare_guides.append(
+                    SaleReceiptAftercareItem(
+                        service_id=sv.id,
+                        service_name=sv.name,
+                        anatomical_site=sv.anatomical_site,
+                        aftercare_instructions=sv.aftercare_instructions,
+                        return_days_downsize=sv.return_days_downsize,
+                    )
+                )
+            if sv.return_days_downsize and inferred_downsize_date is None:
+                inferred_downsize_date = sale.competence_date + timedelta(
+                    days=sv.return_days_downsize
+                )
+
+    # Prioriza data de downsize registrada na ficha técnica vinculada, se houver
+    proc_conditions = [PiercingProcedure.sale_id == sale.id]
+    if sale.appointment_id is not None:
+        proc_conditions.append(
+            PiercingProcedure.appointment_id == sale.appointment_id
+        )
+    proc_downsize = (
+        await session.execute(
+            sa.select(PiercingProcedure.downsize_reminder_date)
+            .where(
+                PiercingProcedure.studio_id == tenant.studio_id,
+                sa.or_(*proc_conditions),
+                PiercingProcedure.downsize_reminder_date.is_not(None),
+            )
+            .order_by(PiercingProcedure.performed_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    effective_downsize_date = proc_downsize or inferred_downsize_date
+
+    return SaleReceiptResponse(
+        sale_id=sale.id,
+        receipt_code=f"#{str(sale.id).split('-')[0].upper()}",
+        status=sale.status,
+        competence_date=sale.competence_date,
+        issued_at=_ensure_utc(sale.created_at),
+        studio_name=studio.name,
+        studio_document=studio.document,
+        studio_phone=studio.phone,
+        timezone=studio.timezone,
+        client_name=client_name,
+        client_whatsapp=client_whatsapp,
+        professional_name=professional_name,
+        subtotal_amount=sale.subtotal_amount,
+        discount_amount=sale.discount_amount,
+        deposit_deducted_amount=sale.deposit_deducted_amount,
+        total_due_amount=sale.total_due_amount,
+        notes=sale.notes,
+        items=[
+            SaleReceiptLineItem(
+                id=it.id,
+                item_kind=it.item_kind,
+                description=it.description_snapshot,
+                quantity=it.quantity,
+                unit_price=it.unit_price,
+                discount_amount=it.discount_amount,
+                total_item_amount=it.total_item_amount,
+            )
+            for it in s_items
+        ],
+        payments=[
+            SaleReceiptPaymentItem(
+                id=p.id,
+                method=p.method,
+                is_deposit=p.is_deposit,
+                amount=p.gross_amount,
+                paid_at=_ensure_utc(p.paid_at),
+            )
+            for p in s_payments
+        ],
+        aftercare_guides=aftercare_guides,
+        downsize_reminder_date=effective_downsize_date,
+    )
 
 
 async def refund_sale(

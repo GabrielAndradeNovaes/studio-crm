@@ -230,3 +230,50 @@ dialog::backdrop {
   inset: auto 0 0;
   border-block-end: 3px solid hsl(var(--primary));
 }
+
+/* Password validation after interaction (keeps layout stable on blur) */
+.mwg-pw-field:has(input:is(:user-invalid, .user-invalid-fallback)) .mwg-pw-rules {
+  color: rgb(185 28 28);
+  font-weight: 600;
+}
+
+.mwg-pw-field:has(input:user-valid) .mwg-pw-rules {
+  visibility: hidden;
+}
+
+.mwg-pw-field .mwg-pw-error {
+  display: none;
+}
+
+.mwg-pw-field:has(input:is(:user-invalid, .user-invalid-fallback)) .mwg-pw-error {
+  display: flex;
+}
+
+/* Clean print layout for POS Receipt + Aftercare Guide */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .printable-receipt,
+  .printable-receipt * {
+    visibility: visible !important;
+  }
+
+  .printable-receipt {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

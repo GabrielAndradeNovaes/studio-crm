@@ -15,7 +15,22 @@ def _validate_login_email(value: str) -> str:
     return cleaned
 
 
-LoginEmailStr = Annotated[str, Field(min_length=3, max_length=255), AfterValidator(_validate_login_email)]
+def _validate_strong_password(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("A nova senha deve ter no mínimo 8 caracteres.")
+    has_letter = any(ch.isalpha() for ch in value)
+    has_digit = any(ch.isdigit() for ch in value)
+    if not (has_letter and has_digit):
+        raise ValueError("A nova senha deve conter pelo menos uma letra e um número.")
+    return value
+
+
+LoginEmailStr = Annotated[
+    str, Field(min_length=3, max_length=255), AfterValidator(_validate_login_email)
+]
+StrongPasswordStr = Annotated[
+    str, Field(min_length=8, max_length=128), AfterValidator(_validate_strong_password)
+]
 
 
 class LoginRequest(BaseModel):
@@ -34,6 +49,16 @@ class SwitchStudioRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: LoginEmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: StrongPasswordStr
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: StrongPasswordStr
 
 
 class AuthenticatedUserSummary(BaseModel):

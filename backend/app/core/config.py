@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent
+
+IPNetworkType = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
 class Settings(BaseSettings):
@@ -45,6 +48,17 @@ class Settings(BaseSettings):
 
     AUTH_RATE_LIMIT_REQUESTS: int = 10
     AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    TRUSTED_PROXY_IPS: str = ""
+
+    MAIL_PROVIDER: Literal["console", "smtp"] = "console"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str = "noreply@studioflow.com.br"
+    SMTP_USE_TLS: bool = True
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
 
     AUTO_SEED_SUPERADMIN: bool = False
     SUPERADMIN_NAME: str = "SaaS Platform Admin"
@@ -63,15 +77,33 @@ class Settings(BaseSettings):
         if self.APP_ENV == "production":
             if not self.COOKIE_SECURE:
                 raise ValueError("COOKIE_SECURE deve ser obrigatoriamente True em produção.")
-            if len(self.JWT_SECRET_KEY) < 32 or self.JWT_SECRET_KEY.startswith("dev_only_"):
+            if (
+                len(self.JWT_SECRET_KEY) < 32
+                or self.JWT_SECRET_KEY.startswith("dev_only_")
+                or self.JWT_SECRET_KEY.lower() in {"secret", "changeme", "replace_me"}
+            ):
                 raise ValueError(
                     "JWT_SECRET_KEY insegura ou padrão detectada em ambiente de produção."
+                )
+            if "*" in self.cors_origins_list:
+                raise ValueError(
+                    "CORS_ORIGINS não pode conter '*' quando allow_credentials=True em produção."
                 )
         return self
 
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def trusted_proxy_networks(self) -> list[IPNetworkType]:
+        networks: list[IPNetworkType] = []
+        for raw in self.TRUSTED_PROXY_IPS.split(","):
+            entry = raw.strip()
+            if not entry:
+                continue
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        return networks
 
 
 @lru_cache

@@ -1,8 +1,3 @@
----
-trigger: always_on
-description: Diretrizes permanentes de governança Git, segurança e qualidade do projeto SaaS CRM Piercing & Tattoo.
----
-
 # Regras Permanentes do Projeto (SaaS CRM Piercing & Tatuagem)
 
 Estas regras são obrigatórias e permanentes para **todas** as tarefas, fases e correções executadas neste workspace.
@@ -22,6 +17,17 @@ Estas regras são obrigatórias e permanentes para **todas** as tarefas, fases e
    - Execute `git commit` e `git push` **somente após** toda a suíte automatizada do backend (`pytest`) e o build de produção/tipagem do frontend (`npm run build`) passarem com zero erros.
 4. **Tratamento de Repositório sem Remote ou Falha de Autenticação:**
    - Caso o repositório ainda não possua `remote origin` configurado ou o `git push` falhe por credenciais/rede, conclua obrigatoriamente o `git commit` local e informe ao usuário o hash do commit gerado e o comando exato pendente para vincular/enviar ao repositório remoto (`git remote add origin <URL_DO_REPOSITORIO> && git push -u origin <BRANCH>`).
+
+## Regra 2 — Documentação Obrigatória e Sincronizada (Documentação Viva)
+
+1. **Artefatos Obrigatórios de Documentação:**
+   - Todo o sistema deve manter documentação técnica atualizada, clara e fiel ao código real nos seguintes arquivos:
+     1. **`README.md` (Raiz):** Visão geral do produto, stack, pré-requisitos, variáveis de ambiente, comandos de execução (Docker e local), testes, migrations e índice com links para a pasta `docs/`.
+     2. **`docs/ARCHITECTURE.md`:** Arquitetura completa do sistema — separação Core vs. Módulos (`piercing` e futuro `tattoo`), árvore de diretórios comentada (backend e frontend), fluxo de autenticação (JWT em memória + Refresh Cookie rotativo + `family_id`), isolamento multi-tenant (`TenantContext` + `with_loader_criteria` + `BaseTenantRepository`), matriz RBAC (`OWNER`, `RECEPTION`, `PROFESSIONAL`, `SUPERADMIN`), governança comercial (`subscription_status`), conformidade LGPD, decisões de segurança e mapa consolidado das rotas da API (`/api/v1`).
+     3. **`docs/DATABASE.md`:** Documentação completa do banco de dados PostgreSQL — diagrama entidade-relacionamento em **Mermaid (`erDiagram`)**, descrição detalhada de cada tabela (colunas, tipos, chaves primárias/estrangeiras, índices compostos por `studio_id`, índices únicos parciais, constraints `CHECK`), mapa de tabelas mutáveis com soft delete vs. tabelas imutáveis/append-only, histórico de migrations Alembic e explicação das regras críticas de integridade (sinal sem duplicidade, Kardex com `FOR UPDATE`, snapshots de custo/comissão).
+     4. **`CHANGELOG.md` (Raiz):** Histórico cronológico no padrão *Keep a Changelog* documentando cada fase, funcionalidade adicionada, alteração de schema/API, correção de bug e melhoria de segurança.
+2. **Gatilho Obrigatório antes da Regra 1:**
+   - Sempre que qualquer alteração futura modificar arquitetura, estrutura de pastas, rotas, regras de negócio, modelos ORM ou migrations Alembic, atualize obrigatoriamente os documentos impactados (`docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `README.md`) e registre a mudança no `CHANGELOG.md` **antes** de executar o commit e push automáticos da Regra 1.
 
 ## Diretrizes Arquiteturais Inegociáveis
 

@@ -2,9 +2,8 @@ import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Building2, Eye, EyeOff, Lock, ShieldAlert, Sparkles } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
-import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useAuth } from "./AuthContext";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 export function LoginPage() {
   const {
@@ -23,11 +22,6 @@ export function LoginPage() {
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [errorCode, setErrorCode] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  const [forgotOpen, setForgotOpen] = React.useState(false);
-  const [forgotEmail, setForgotEmail] = React.useState("");
-  const [forgotFeedback, setForgotFeedback] = React.useState<string | null>(null);
-  const [isSendingForgot, setIsSendingForgot] = React.useState(false);
 
   const handleSignIn = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -71,28 +65,6 @@ export function LoginPage() {
       }
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const handleForgotSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setIsSendingForgot(true);
-    setForgotFeedback(null);
-    try {
-      const res = await apiFetch<{ message: string }>("/auth/forgot-password", {
-        method: "POST",
-        body: JSON.stringify({ email: forgotEmail.trim() }),
-        skipAuthRefresh: true,
-      });
-      setForgotFeedback(res.message);
-    } catch (err) {
-      setForgotFeedback(
-        err instanceof ApiError
-          ? err.detail
-          : "Não foi possível enviar a solicitação."
-      );
-    } finally {
-      setIsSendingForgot(false);
     }
   };
 
@@ -162,17 +134,12 @@ export function LoginPage() {
                   <Label htmlFor="login-password" className="mb-0">
                     Senha
                   </Label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotEmail(email);
-                      setForgotFeedback(null);
-                      setForgotOpen(true);
-                    }}
+                  <Link
+                    to="/esqueci-senha"
                     className="text-xs font-medium text-slate-700 underline-offset-2 hover:underline"
                   >
                     Esqueci minha senha
-                  </button>
+                  </Link>
                 </div>
                 <div className="relative">
                   <Input
@@ -280,42 +247,6 @@ export function LoginPage() {
           )}
         </Card>
       </div>
-
-      <ModalDialog
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="Recuperar acesso"
-        description="Informe seu e-mail cadastrado para receber instruções de redefinição."
-      >
-        <form onSubmit={handleForgotSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="forgot-email">E-mail da conta</Label>
-            <Input
-              id="forgot-email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              spellCheck={false}
-              required
-              value={forgotEmail}
-              onChange={(e) => setForgotEmail(e.target.value)}
-            />
-          </div>
-          {forgotFeedback && (
-            <p role="status" className="rounded-md bg-slate-100 p-3 text-sm text-slate-800">
-              {forgotFeedback}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setForgotOpen(false)}>
-              Fechar
-            </Button>
-            <Button type="submit" disabled={isSendingForgot}>
-              {isSendingForgot ? "Enviando..." : "Enviar instruções"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
     </main>
   );
 }

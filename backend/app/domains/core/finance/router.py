@@ -29,6 +29,7 @@ from app.domains.core.finance.ledger_service import (
 from app.domains.core.finance.pos_service import (
     checkout_pos_sale,
     get_sale_detail,
+    get_sale_receipt,
     list_sales,
     refund_sale,
 )
@@ -45,6 +46,7 @@ from app.domains.core.finance.schemas import (
     ReverseTransactionRequest,
     SaleCheckoutRequest,
     SaleOwnerResponse,
+    SaleReceiptResponse,
     SaleRefundRequest,
     SaleStaffResponse,
 )
@@ -110,6 +112,20 @@ async def get_sale_endpoint(
 ) -> JSONResponse:
     item = await get_sale_detail(db, tenant, sale_id)
     return JSONResponse(content=item.model_dump(mode="json"))
+
+
+@router.get(
+    "/sales/{sale_id}/receipt",
+    response_model=SaleReceiptResponse,
+)
+async def get_sale_receipt_endpoint(
+    sale_id: uuid.UUID,
+    tenant: TenantContext = Depends(
+        require_roles(StudioRole.OWNER, StudioRole.RECEPTION)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> SaleReceiptResponse:
+    return await get_sale_receipt(db, tenant, sale_id)
 
 
 @router.post(
