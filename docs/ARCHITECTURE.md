@@ -49,15 +49,25 @@ flowchart TD
 ```text
 crm/
 ├── .agent/rules/project-rules.md    # Regras permanentes de automação Git e Documentação Viva
+├── .github/workflows/ci.yml         # Pipeline CI: migrations Postgres 16, Pytest, build Vite e Docker prod
 ├── AGENTS.md                        # Espelho raiz das diretrizes permanentes para agentes
-├── CHANGELOG.md                     # Histórico cronológico Keep a Changelog (Fases 1 a 5)
+├── CHANGELOG.md                     # Histórico cronológico Keep a Changelog (Fases 1 a 6)
 ├── README.md                        # Guia rápido de setup, execução, variáveis e índice
-├── docker-compose.yml               # Orquestração local: PostgreSQL 16 + Backend + Frontend
-├── .env.example                     # Template seguro de variáveis de ambiente
+├── docker-compose.yml               # Orquestração de desenvolvimento local
+├── docker-compose.prod.yml          # Orquestração hardened de produção (Caddy + redes isoladas + log rotation)
+├── .env.example                     # Template de variáveis para desenvolvimento local
+├── .env.prod.example                # Template comentado e endurecido para VPS de produção
+├── infra/
+│   ├── caddy/Caddyfile              # Edge HTTPS (Let's Encrypt), CSP, compressão zstd/gzip e proxy /api/*
+│   └── scripts/                     # backup_postgres.sh, restore_postgres.sh, deploy.sh e smoke_test_prod.sh
 ├── docs/
-│   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC e rotas)
-│   └── DATABASE.md                  # Modelagem ER, dicionário das 21 tabelas e regras ACID
+│   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC, rotas e topologia)
+│   ├── DATABASE.md                  # Modelagem ER, dicionário das 21 tabelas e regras ACID
+│   └── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
 ├── backend/
+│   ├── Dockerfile                   # Imagem de desenvolvimento
+│   ├── Dockerfile.prod              # Imagem multi-stage hardened (appuser não-root + Gunicorn/UvicornWorker)
+│   ├── entrypoint.prod.sh           # Migrations sob pg_advisory_lock + inicialização dos workers
 │   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0005)
 │   ├── pyproject.toml               # Dependências Python 3.12+, FastAPI, SQLAlchemy 2.0, Pytest
 │   ├── app/
@@ -320,3 +330,17 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | Método | Rota | Acesso | Descrição |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/audit-logs` | `OWNER` | Consulta paginada da trilha `audit_logs` do estúdio com filtros no fuso local |
+
+---
+
+## 8. Topologia de Infraestrutura de Produção, Backup e CI/CD
+
+### 8.1 Isolamento em Duas Redes Docker (`docker-compose.prod.yml`)
+- **`caddy` (`frontend/Dockerfile.prod` + `infra/caddy/Caddyfile`):** Único container com portas publicadas no host (`80` e `443` TCP/UDP). Termina TLS (Let's Encrypt), aplica compressão `zstd`/`gzip`, política `Content-Security-Policy` compatível com o bundle React/Vite e `<canvas>` de assinatura (`img-src 'self' data: blob:`), serve a SPA compilada com `VITE_API_BASE_URL=/api/v1` (Same-Origin) e encaminha `/api/*` e `/health*` para `backend:8000`.
+- **`backend` (`backend/Dockerfile.prod`):** Imagem multi-stage `python:3.12-slim` sem compiladores, rodando sob usuário não-root (`appuser`, UID `10001`), `entrypoint.prod.sh` com `pg_advisory_lock` antes de `alembic upgrade head` e **Gunicorn + UvicornWorker** (`WEB_CONCURRENCY`). Conectado a `crm_edge_net` (`172.28.0.0/24` -> `TRUSTED_PROXY_IPS=172.28.0.0/24`) e `crm_db_net` (`internal: true`), sem porta `8000` publicada no host.
+- **`db` (`postgres:16-alpine`):** Isolado exclusivamente em `crm_db_net` (`internal: true`), inacessível tanto pela internet quanto pelo próprio container `caddy`, sem porta `5432` publicada no host.
+- **Rotação de Logs:** Todos os serviços limitam arquivos de log (`json-file`, `max-size: "10m"`, `max-file: "5"`).
+
+### 8.2 Continuidade de Negócios e CI/CD
+- **Backup & Restore (`infra/scripts/`):** `backup_postgres.sh` gera dumps `-Fc`, valida sumário via `pg_restore --list`, aplica retenção local (`BACKUP_RETENTION_DAYS`) e replica off-site via `rclone` (Cloudflare R2 / S3 / B2). `restore_postgres.sh` executa restauração transacional limpa e valida contagens pós-restore.
+- **GitHub Actions (`.github/workflows/ci.yml`):** A cada `push` ou `pull_request` em `main`, valida todas as migrations do zero em PostgreSQL 16 limpo, executa toda a suíte `pytest -v`, valida `tsc -b && vite build` e compila as imagens de produção (`Dockerfile.prod` + `caddy validate`).

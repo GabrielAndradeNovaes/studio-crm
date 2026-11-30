@@ -1,0 +1,26 @@
+# ==============================================================================
+# Stage 1: Build estático TypeScript + Vite
+# ==============================================================================
+FROM node:22-alpine AS build
+
+WORKDIR /app
+
+# Em produção servimos frontend e API no mesmo domínio via Caddy (`/api/v1`),
+# eliminando preflights CORS e garantindo cookies HttpOnly Same-Origin.
+ARG VITE_API_BASE_URL=/api/v1
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+# ==============================================================================
+# Stage 2: Caddy 2 Edge Server (HTTPS automático + compressão + SPA + Proxy)
+# ==============================================================================
+FROM caddy:2.8-alpine AS runtime
+
+COPY --from=build /app/dist /srv/www
+
+EXPOSE 80 443 443/udp

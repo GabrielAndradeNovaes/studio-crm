@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
+
+# Backups locais de banco de dados
+backups/
+*.dump
+*.sql.gz
 
 # Python
 __pycache__/

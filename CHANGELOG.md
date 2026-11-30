@@ -5,6 +5,26 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.1.0] - 2026-11-30 — Fase 6: Infraestrutura de Produção, Deploy Seguro (HTTPS), Backup/Restore e CI/CD
+
+### Adicionado
+- **Containers Hardened & Edge HTTPS (`Dockerfile.prod`, `docker-compose.prod.yml`, `Caddyfile`):**
+  - `backend/Dockerfile.prod` multi-stage (`python:3.12-slim`) sem compiladores em runtime, rodando como usuário não-root (`appuser`), `entrypoint.prod.sh` com `pg_advisory_lock` para `alembic upgrade head`, Gunicorn + `UvicornWorker` (`WEB_CONCURRENCY`) e `HEALTHCHECK` em `/health/ready`.
+  - `frontend/Dockerfile.prod` multi-stage (`npm ci && npm run build` com `VITE_API_BASE_URL=/api/v1` Same-Origin) servido pelo **Caddy 2** (`infra/caddy/Caddyfile`) com certificado HTTPS automático (Let's Encrypt), compressão `zstd`/`gzip`, cache imutável em `/assets/*`, fallback SPA, `Content-Security-Policy` e proxy reverso para `/api/*` e `/health*`.
+  - `docker-compose.prod.yml` com isolamento em duas redes (`crm_db_net` `internal: true` para o PostgreSQL 16 e `crm_edge_net` `172.28.0.0/24` alinhada a `TRUSTED_PROXY_IPS`), sem expor portas `5432` ou `8000` no host, e rotação automática de logs (`10m` x `5`).
+  - Template completo e comentado `.env.prod.example` e proteção explícita em `.gitignore` (`backups/`, `*.dump`) e `.gitattributes` (LF garantido para scripts e Dockerfiles).
+- **Automação de Backup, Restore e Deploy (`infra/scripts/`):**
+  - `backup_postgres.sh`: `pg_dump -Fc` comprimido, checagem binária com `pg_restore --list`, retenção local configurável (`BACKUP_RETENTION_DAYS`) e cópia off-site pronta via `rclone` (Cloudflare R2 / S3 / Backblaze B2).
+  - `restore_postgres.sh`: confirmação explícita (ou `--yes`), validação prévia do `.dump`, parada temporária do backend, `pg_restore --clean --if-exists --single-transaction` e auditoria pós-restore (`alembic current` + contagens).
+  - `deploy.sh` e `smoke_test_prod.sh`: pipeline seguro de atualização na VPS com backup preventivo automático e verificação de `/health/ready`.
+- **CI/CD no GitHub Actions (`.github/workflows/ci.yml`):**
+  - Jobs automatizados em `push`/`pull_request` validando `alembic upgrade head` do zero em PostgreSQL 16 limpo, toda a suíte `pytest -v`, `tsc -b && vite build`, `caddy validate` e build real dos `Dockerfile.prod`.
+- **Documentação Operacional:**
+  - Criação do runbook completo `docs/DEPLOY.md` (provisionamento UFW, DNS, `.env.prod`, SMTP real, `cron` + Cloudflare R2, deploy e rollback) e sincronização de `docs/ARCHITECTURE.md` e `README.md`.
+  - Suíte `backend/tests/security/test_phase6_production_readiness.py` validando regras `Settings(APP_ENV="production")` e invariantes de segurança dos artefatos de produção.
+
+---
+
 ## [1.0.0] - 2026-11-27 — Fase 5: Governança de Documentação Viva, Hardening Pré-Produção & Acabamento Comercial
 
 ### Adicionado

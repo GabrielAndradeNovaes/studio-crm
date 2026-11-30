@@ -1,0 +1,4 @@
+# Garante que scripts shell e configs Linux mantenham quebras de linha LF mesmo em checkout Windows
+*.sh text eol=lf
+Dockerfile* text eol=lf
+Caddyfile text eol=lf

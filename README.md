@@ -8,7 +8,8 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 
 - **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
 - **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **21 tabelas** PostgreSQL, índices parciais, constraints `CHECK`, histórico de migrations Alembic (`0001` a `0005`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE` e snapshots contábeis).
-- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 5 no padrão *Keep a Changelog*.
+- **[Deploy em Produção, HTTPS, Backup/R2 e Rollback (`docs/DEPLOY.md`)](docs/DEPLOY.md):** Runbook completo de provisionamento de VPS Ubuntu (UFW), DNS, Caddy HTTPS automático, `.env.prod`, SMTP transacional, agendamento de backup diário (`cron` + Cloudflare R2) e procedimento seguro de atualização/rollback.
+- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 no padrão *Keep a Changelog*.
 
 ---
 
@@ -100,3 +101,18 @@ npm run dev
 # Verificação estrita TypeScript + Build de Produção Vite
 npm --prefix frontend run build
 ```
+
+---
+
+## Deploy em Produção (HTTPS + Caddy + Backup Automatizado)
+
+Para colocar o SaaS no ar em uma VPS Linux com TLS automático, banco isolado sem portas expostas e backup off-site:
+
+```bash
+cp .env.prod.example .env.prod
+chmod 600 .env.prod
+# Edite .env.prod com APP_DOMAIN, segredos gerados via openssl e credenciais SMTP
+./infra/scripts/deploy.sh
+```
+
+Consulte o passo a passo completo em **[`docs/DEPLOY.md`](docs/DEPLOY.md)**.
