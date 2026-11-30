@@ -1,11 +1,35 @@
 import * as React from "react";
-import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Monitor,
+  Moon,
+  Palette,
+  ShieldCheck,
+  Sun,
+} from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { useAuth } from "@/features/auth/AuthContext";
+import {
+  COLOR_THEMES,
+  type ColorSchemePreference,
+  useTheme,
+} from "@/features/theme/ThemeContext";
 import { ApiError, apiFetch } from "@/lib/api";
 
 export function AccountSecurityPage() {
   const { user, currentStudio } = useAuth();
+  const {
+    colorScheme,
+    systemResolvedScheme,
+    themeId,
+    setColorScheme,
+    setThemeId,
+  } = useTheme();
+
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [showCurrent, setShowCurrent] = React.useState(false);
@@ -47,21 +71,51 @@ export function AccountSecurityPage() {
     }
   };
 
+  const schemeOptions: {
+    value: ColorSchemePreference;
+    label: string;
+    helper: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      value: "system",
+      label: "Sistema",
+      helper: `Atualmente ${
+        systemResolvedScheme === "dark" ? "Escuro" : "Claro"
+      }`,
+      icon: Monitor,
+    },
+    {
+      value: "light",
+      label: "Claro",
+      helper: "Fundo claro luminoso",
+      icon: Sun,
+    },
+    {
+      value: "dark",
+      label: "Escuro",
+      helper: "Conforto visual noturno",
+      icon: Moon,
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Minha Conta &amp; Segurança
+        <h1 className="text-2xl font-bold text-foreground">
+          Minha Conta, Aparência &amp; Segurança
         </h1>
         <p className="text-sm text-muted-foreground">
-          Gerencie suas credenciais globais de acesso e sessões ativas.
+          Personalize o tema de cores da sua interface e gerencie suas
+          credenciais de acesso.
         </p>
       </div>
 
-      <Card className="p-6 space-y-3">
+      {/* Identidade */}
+      <Card className="space-y-3 p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-base font-bold text-slate-900">{user?.name}</p>
+            <p className="text-base font-bold text-foreground">{user?.name}</p>
             <p className="text-sm text-muted-foreground">{user?.email}</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -71,10 +125,133 @@ export function AccountSecurityPage() {
         </div>
       </Card>
 
+      {/* Aparência & Temas de Cores */}
+      <Card className="space-y-6 p-6">
+        <div className="flex items-start gap-2.5">
+          <Palette
+            className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="text-lg font-bold text-foreground">
+              Aparência &amp; Temas de Cores
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              A preferência escolhida é aplicada instantaneamente e salva neste
+              navegador.
+            </p>
+          </div>
+        </div>
+
+        {/* Modo Claro / Escuro / Sistema */}
+        <fieldset className="space-y-2.5">
+          <legend className="text-sm font-semibold text-foreground">
+            Modo de Luminosidade
+          </legend>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {schemeOptions.map((opt) => {
+              const Icon = opt.icon;
+              const selected = colorScheme === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setColorScheme(opt.value)}
+                  className={`flex items-center justify-between rounded-lg border p-3.5 text-left transition ${
+                    selected
+                      ? "border-primary bg-secondary ring-2 ring-ring"
+                      : "border-border bg-card hover:bg-secondary/60"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">
+                        {opt.label}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {opt.helper}
+                      </p>
+                    </div>
+                  </div>
+                  {selected && (
+                    <Check
+                      className="h-4 w-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Paletas de Cores */}
+        <fieldset className="space-y-2.5">
+          <legend className="text-sm font-semibold text-foreground">
+            Paleta de Cores do Estúdio
+          </legend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {COLOR_THEMES.map((palette) => {
+              const selected = themeId === palette.id;
+              return (
+                <button
+                  key={palette.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setThemeId(palette.id)}
+                  className={`flex flex-col justify-between gap-3 rounded-xl border p-4 text-left transition ${
+                    selected
+                      ? "border-primary bg-secondary ring-2 ring-ring"
+                      : "border-border bg-card hover:bg-secondary/60"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-foreground">
+                        {palette.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {palette.description}
+                      </p>
+                    </div>
+                    {selected && (
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className="flex items-center gap-2"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="h-5 w-8 rounded-md border border-black/15 shadow-inner"
+                      style={{ backgroundColor: palette.swatches.primary }}
+                    />
+                    <span
+                      className="h-5 w-8 rounded-md border border-black/10"
+                      style={{ backgroundColor: palette.swatches.secondary }}
+                    />
+                    <span
+                      className="h-5 w-8 rounded-md border border-black/10"
+                      style={{ backgroundColor: palette.swatches.surface }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      </Card>
+
+      {/* Alterar Senha */}
       <Card className="p-6">
         <div className="mb-4 flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-slate-800" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-slate-900">
+          <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2 className="text-lg font-bold text-foreground">
             Alterar minha senha
           </h2>
         </div>
@@ -105,7 +282,6 @@ export function AccountSecurityPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Campo oculto de username auxilia gerenciadores de senha a associar a conta */}
           <input
             type="email"
             name="email"
@@ -199,7 +375,7 @@ export function AccountSecurityPage() {
             </div>
             <div
               id="acc-pw-error"
-              className="mwg-pw-error mt-1.5 items-center gap-1.5 text-xs font-medium text-red-700"
+              className="mwg-pw-error mt-1.5 items-center gap-1.5 text-xs font-medium text-destructive"
             >
               <span role="img" aria-label="Erro">
                 ❌
@@ -212,9 +388,7 @@ export function AccountSecurityPage() {
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={isSubmitting}>
               <KeyRound className="h-4 w-4" aria-hidden="true" />
-              {isSubmitting
-                ? "Atualizando..."
-                : "Atualizar minha senha"}
+              {isSubmitting ? "Atualizando..." : "Atualizar minha senha"}
             </Button>
           </div>
         </form>

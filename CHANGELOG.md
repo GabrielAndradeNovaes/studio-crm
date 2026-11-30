@@ -5,6 +5,16 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.2.0] - 2026-11-30 — Personalização Visual Multi-Temas e Modo Claro/Escuro/Sistema
+
+### Adicionado
+- **Sistema Multi-Temas & Luminosidade (`ThemeContext.tsx` + `index.css`):**
+  - Seis paletas de cores completas (Claro e Escuro) inspiradas no mercado de Piercing & Tatuagem: **Grafite & Prata** (`obsidian`), **Ouro 18k & Champagne** (`gold`), **Rose Gold & Quartzo** (`rose`), **Titânio Anodizado** (`titanium`), **Esmeralda Clínica** (`emerald`) e **Carmesim Ink** (`crimson`).
+  - Seletor tri-state de modo de luminosidade (**Sistema**, **Claro** e **Escuro**) baseado em `<meta name="color-scheme">` + CSS `color-scheme: light dark`, `light-dark()`, prevenção síncrona de FOUC com hash SHA-256 autorizado na `Content-Security-Policy` do Caddy e sincronização automática entre abas (`storage`).
+  - Seção dedicada **"Aparência & Temas de Cores"** na tela **Minha Conta** (`/account` — `AccountSecurityPage.tsx`) e botão rápido de acesso no cabeçalho mobile (`AppShell.tsx`).
+
+---
+
 ## [1.1.0] - 2026-11-30 — Fase 6: Infraestrutura de Produção, Deploy Seguro (HTTPS), Backup/Restore e CI/CD
 
 ### Adicionado

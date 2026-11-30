@@ -3,23 +3,256 @@
 @tailwind utilities;
 
 @layer base {
+  /* ==========================================================================
+   * 1. Esquema de Cores Global + Tokens dos 6 Temas (Claro e Escuro)
+   * ========================================================================== */
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 222 47% 11%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 25% 94%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 25% 94%;
-    --muted-foreground: 215 16% 42%;
+    color-scheme: light dark;
+    --radius: 0.625rem;
+
+    /* Tema Padrão: Grafite & Prata (obsidian) */
+    --bg-light: 210 20% 98%;
+    --fg-light: 222 47% 11%;
+    --card-light: 0 0% 100%;
+    --primary-light: 222 47% 11%;
+    --primary-fg-light: 210 40% 98%;
+    --secondary-light: 210 25% 93%;
+    --secondary-fg-light: 222 47% 11%;
+    --muted-fg-light: 215 16% 40%;
+    --border-light: 214 22% 85%;
+    --input-light: 214 25% 75%;
+    --accent-native-light: #0f172a;
+
+    --bg-dark: 222 42% 8%;
+    --fg-dark: 210 35% 95%;
+    --card-dark: 222 36% 12%;
+    --primary-dark: 213 90% 66%;
+    --primary-fg-dark: 222 47% 9%;
+    --secondary-dark: 218 28% 18%;
+    --secondary-fg-dark: 210 35% 95%;
+    --muted-fg-dark: 215 18% 68%;
+    --border-dark: 218 24% 22%;
+    --input-dark: 218 24% 28%;
+    --accent-native-dark: #60a5fa;
+
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214 22% 86%;
-    --input: 214 25% 76%;
-    --ring: 222 47% 11%;
-    --radius: 0.625rem;
+  }
+
+  /* Tema 2: Ouro 18k & Champagne (gold) */
+  :root[data-theme="gold"] {
+    --bg-light: 42 38% 97%;
+    --fg-light: 32 45% 12%;
+    --card-light: 40 50% 99.5%;
+    --primary-light: 38 84% 30%;
+    --primary-fg-light: 45 60% 98%;
+    --secondary-light: 42 44% 90%;
+    --secondary-fg-light: 32 50% 14%;
+    --muted-fg-light: 32 20% 38%;
+    --border-light: 39 30% 82%;
+    --input-light: 39 32% 72%;
+    --accent-native-light: #8d5b0c;
+
+    --bg-dark: 32 28% 8%;
+    --fg-dark: 42 38% 94%;
+    --card-dark: 32 24% 12%;
+    --primary-dark: 43 90% 58%;
+    --primary-fg-dark: 32 48% 9%;
+    --secondary-dark: 32 22% 18%;
+    --secondary-fg-dark: 42 38% 94%;
+    --muted-fg-dark: 38 16% 68%;
+    --border-dark: 32 20% 23%;
+    --input-dark: 32 22% 29%;
+    --accent-native-dark: #f4be37;
+  }
+
+  /* Tema 3: Rose Gold & Quartzo (rose) */
+  :root[data-theme="rose"] {
+    --bg-light: 342 35% 97.5%;
+    --fg-light: 340 42% 13%;
+    --card-light: 0 0% 100%;
+    --primary-light: 336 74% 35%;
+    --primary-fg-light: 345 60% 98%;
+    --secondary-light: 340 45% 92%;
+    --secondary-fg-light: 340 45% 15%;
+    --muted-fg-light: 338 16% 40%;
+    --border-light: 340 28% 85%;
+    --input-light: 340 30% 75%;
+    --accent-native-light: #9b174d;
+
+    --bg-dark: 338 26% 8.5%;
+    --fg-dark: 342 32% 95%;
+    --card-dark: 338 24% 12.5%;
+    --primary-dark: 340 82% 68%;
+    --primary-fg-dark: 340 48% 10%;
+    --secondary-dark: 338 22% 19%;
+    --secondary-fg-dark: 342 32% 95%;
+    --muted-fg-dark: 340 16% 69%;
+    --border-dark: 338 20% 24%;
+    --input-dark: 338 22% 30%;
+    --accent-native-dark: #f472b6;
+  }
+
+  /* Tema 4: Titânio Anodizado (titanium) */
+  :root[data-theme="titanium"] {
+    --bg-light: 238 42% 98%;
+    --fg-light: 242 47% 13%;
+    --card-light: 0 0% 100%;
+    --primary-light: 243 75% 52%;
+    --primary-fg-light: 240 60% 99%;
+    --secondary-light: 238 52% 93%;
+    --secondary-fg-light: 242 47% 15%;
+    --muted-fg-light: 240 16% 41%;
+    --border-light: 238 30% 85%;
+    --input-light: 238 30% 75%;
+    --accent-native-light: #4f46e5;
+
+    --bg-dark: 242 34% 9%;
+    --fg-dark: 238 36% 95%;
+    --card-dark: 242 30% 13%;
+    --primary-dark: 242 88% 73%;
+    --primary-fg-dark: 242 48% 10%;
+    --secondary-dark: 242 25% 19%;
+    --secondary-fg-dark: 238 36% 95%;
+    --muted-fg-dark: 238 18% 70%;
+    --border-dark: 242 22% 24%;
+    --input-dark: 242 24% 30%;
+    --accent-native-dark: #818cf8;
+  }
+
+  /* Tema 5: Esmeralda Clínica (emerald) */
+  :root[data-theme="emerald"] {
+    --bg-light: 156 30% 97.5%;
+    --fg-light: 162 48% 11%;
+    --card-light: 0 0% 100%;
+    --primary-light: 161 84% 24%;
+    --primary-fg-light: 155 55% 98%;
+    --secondary-light: 154 38% 91%;
+    --secondary-fg-light: 162 48% 13%;
+    --muted-fg-light: 160 16% 38%;
+    --border-light: 156 24% 83%;
+    --input-light: 156 26% 73%;
+    --accent-native-light: #065f46;
+
+    --bg-dark: 162 34% 7.5%;
+    --fg-dark: 154 32% 94%;
+    --card-dark: 162 28% 11.5%;
+    --primary-dark: 158 72% 52%;
+    --primary-fg-dark: 162 50% 8%;
+    --secondary-dark: 162 24% 17.5%;
+    --secondary-fg-dark: 154 32% 94%;
+    --muted-fg-dark: 158 16% 68%;
+    --border-dark: 162 22% 22%;
+    --input-dark: 162 22% 28%;
+    --accent-native-dark: #34d399;
+  }
+
+  /* Tema 6: Carmesim Ink (crimson) */
+  :root[data-theme="crimson"] {
+    --bg-light: 0 28% 98%;
+    --fg-light: 0 42% 12%;
+    --card-light: 0 0% 100%;
+    --primary-light: 0 72% 35%;
+    --primary-fg-light: 0 60% 98%;
+    --secondary-light: 0 42% 92.5%;
+    --secondary-fg-light: 0 45% 15%;
+    --muted-fg-light: 0 14% 40%;
+    --border-light: 0 22% 85%;
+    --input-light: 0 24% 75%;
+    --accent-native-light: #991b1b;
+
+    --bg-dark: 0 24% 8%;
+    --fg-dark: 0 28% 95%;
+    --card-dark: 0 20% 12%;
+    --primary-dark: 0 84% 67%;
+    --primary-fg-dark: 0 48% 9%;
+    --secondary-dark: 0 20% 18.5%;
+    --secondary-fg-dark: 0 28% 95%;
+    --muted-fg-dark: 0 14% 69%;
+    --border-dark: 0 18% 23%;
+    --input-dark: 0 20% 29%;
+    --accent-native-dark: #f87171;
+  }
+
+  /* Mapeamento Base Claro + Reflexão do <meta name="color-scheme"> */
+  :root {
+    --background: var(--bg-light);
+    --foreground: var(--fg-light);
+    --card: var(--card-light);
+    --card-foreground: var(--fg-light);
+    --primary: var(--primary-light);
+    --primary-foreground: var(--primary-fg-light);
+    --secondary: var(--secondary-light);
+    --secondary-foreground: var(--secondary-fg-light);
+    --muted: var(--secondary-light);
+    --muted-foreground: var(--muted-fg-light);
+    --border: var(--border-light);
+    --input: var(--input-light);
+    --ring: var(--primary-light);
+    --accent-resolved: var(--accent-native-light);
+    --scrollbar-track: #e5e7eb;
+    --scrollbar-thumb: #64748b;
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      --background: var(--bg-dark);
+      --foreground: var(--fg-dark);
+      --card: var(--card-dark);
+      --card-foreground: var(--fg-dark);
+      --primary: var(--primary-dark);
+      --primary-foreground: var(--primary-fg-dark);
+      --secondary: var(--secondary-dark);
+      --secondary-foreground: var(--secondary-fg-dark);
+      --muted: var(--secondary-dark);
+      --muted-foreground: var(--muted-fg-dark);
+      --border: var(--border-dark);
+      --input: var(--input-dark);
+      --ring: var(--primary-dark);
+      --accent-resolved: var(--accent-native-dark);
+      --scrollbar-track: #1e293b;
+      --scrollbar-thumb: #94a3b8;
+    }
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --background: var(--bg-dark);
+    --foreground: var(--fg-dark);
+    --card: var(--card-dark);
+    --card-foreground: var(--fg-dark);
+    --primary: var(--primary-dark);
+    --primary-foreground: var(--primary-fg-dark);
+    --secondary: var(--secondary-dark);
+    --secondary-foreground: var(--secondary-fg-dark);
+    --muted: var(--secondary-dark);
+    --muted-foreground: var(--muted-fg-dark);
+    --border: var(--border-dark);
+    --input: var(--input-dark);
+    --ring: var(--primary-dark);
+    --accent-resolved: var(--accent-native-dark);
+    --scrollbar-track: #1e293b;
+    --scrollbar-thumb: #94a3b8;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    :root {
+      --accent-resolved: light-dark(
+        var(--accent-native-light),
+        var(--accent-native-dark)
+      );
+      --scrollbar-track: light-dark(#e5e7eb, #1e293b);
+      --scrollbar-thumb: light-dark(#64748b, #94a3b8);
+    }
+  }
+
+  html {
+    accent-color: var(--accent-resolved);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 
   * {
@@ -34,10 +267,58 @@
   }
 }
 
+/* Harmonização de banners primários e superfícies neutras em temas escuros */
+:where(:not(.printable-receipt, .printable-receipt *)).bg-slate-900 {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+:where(:not(.printable-receipt, .printable-receipt *)).bg-slate-900 :is(.text-slate-100, .text-slate-300, .text-white) {
+  color: hsl(var(--primary-foreground));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    & :where(:not(.printable-receipt, .printable-receipt *)):is(.text-slate-900, .text-slate-800) {
+      color: hsl(var(--foreground));
+    }
+    & :where(:not(.printable-receipt, .printable-receipt *)):is(.text-slate-700, .text-slate-600) {
+      color: hsl(var(--muted-foreground));
+    }
+    & :where(:not(.printable-receipt, .printable-receipt *)):is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-100) {
+      background-color: hsl(var(--secondary));
+    }
+    & :where(:not(.printable-receipt, .printable-receipt *)).bg-white {
+      background-color: hsl(var(--card));
+    }
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  & :where(:not(.printable-receipt, .printable-receipt *)):is(.text-slate-900, .text-slate-800) {
+    color: hsl(var(--foreground));
+  }
+  & :where(:not(.printable-receipt, .printable-receipt *)):is(.text-slate-700, .text-slate-600) {
+    color: hsl(var(--muted-foreground));
+  }
+  & :where(:not(.printable-receipt, .printable-receipt *)):is(.bg-slate-50, .bg-slate-50\/70, .bg-slate-100) {
+    background-color: hsl(var(--secondary));
+  }
+  & :where(:not(.printable-receipt, .printable-receipt *)).bg-white {
+    background-color: hsl(var(--card));
+  }
+}
+
+/* Mantém o comprovante impresso/visualizado sempre em papel claro independente do tema */
+.printable-receipt {
+  color-scheme: light;
+  accent-color: #0f172a;
+}
+
 /* Defer validation feedback until user has interacted (:user-invalid) */
 :is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
   border-color: hsl(var(--destructive));
-  background-color: rgb(254 242 242);
+  background-color: hsl(var(--destructive) / 0.1);
 }
 
 /* Native <dialog> scroll containment without body overflow locking */
@@ -233,7 +514,7 @@ dialog::backdrop {
 
 /* Password validation after interaction (keeps layout stable on blur) */
 .mwg-pw-field:has(input:is(:user-invalid, .user-invalid-fallback)) .mwg-pw-rules {
-  color: rgb(185 28 28);
+  color: hsl(var(--destructive));
   font-weight: 600;
 }
 

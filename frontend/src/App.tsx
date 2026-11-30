@@ -23,6 +23,7 @@ import { OverviewPage } from "@/features/studio/OverviewPage";
 import { StudioSettingsPage } from "@/features/studio/StudioSettingsPage";
 import { SuperAdminPage } from "@/features/studio/SuperAdminPage";
 import { TeamPage } from "@/features/studio/TeamPage";
+import { ThemeProvider } from "@/features/theme/ThemeContext";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -92,7 +93,8 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <BrowserRouter>
             <Routes>
@@ -192,6 +194,7 @@ export function App() {
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
+    </ThemeProvider>
     </ErrorBoundary>
   );
 }

@@ -16,7 +16,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 ## Stack Tecnológica
 
 - **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
-- **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
+- **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
 - **Qualidade & Infra:** Pytest + `pytest-asyncio` + `httpx` (23 suítes cobrindo segurança, multi-tenancy, LGPD, Kardex e contabilidade), Docker & Docker Compose.
 
 ---

@@ -193,7 +193,7 @@ export function AppShell() {
       {/* Mobile Header */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
         <div className="flex items-center gap-2.5">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
+          <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Sparkles className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
@@ -205,21 +205,37 @@ export function AppShell() {
             </p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={handleLogout}>
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          Sair
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <NavLink
+            to="/account"
+            aria-label="Minha Conta, Tema e Senha"
+            className={({ isActive }) =>
+              `inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                isActive
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-foreground hover:bg-secondary"
+              }`
+            }
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+            Conta
+          </NavLink>
+          <Button variant="ghost" size="sm" onClick={handleLogout}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Sair
+          </Button>
+        </div>
       </header>
 
       <div className="mx-auto flex max-w-7xl">
         {/* Desktop Sidebar */}
         <aside className="hidden min-h-screen w-64 shrink-0 flex-col border-r border-border bg-card p-5 md:flex">
           <div className="mb-6 flex items-center gap-3">
-            <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
+            <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Sparkles className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <p className="font-bold text-slate-900">Studio Flow</p>
+              <p className="font-bold text-foreground">Studio Flow</p>
               <p className="text-xs text-muted-foreground">SaaS Multi-Tenant</p>
             </div>
           </div>
@@ -286,8 +302,8 @@ export function AppShell() {
                   className={({ isActive }) =>
                     `flex min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                       isActive
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-700 hover:bg-secondary"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-foreground/85 hover:bg-secondary hover:text-foreground"
                     }`
                   }
                 >
@@ -308,13 +324,13 @@ export function AppShell() {
               className={({ isActive }) =>
                 `mt-2.5 flex min-h-[38px] items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium transition ${
                   isActive
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-border bg-card text-slate-700 hover:bg-secondary"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-secondary"
                 }`
               }
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-              Minha Conta &amp; Senha
+              Minha Conta &amp; Tema
             </NavLink>
             <Button
               variant="outline"
@@ -371,7 +387,9 @@ export function AppShell() {
               end={item.end}
               className={({ isActive }) =>
                 `flex min-h-[48px] min-w-[66px] shrink-0 flex-col items-center justify-center rounded-md px-1.5 text-[11px] font-medium ${
-                  isActive ? "text-slate-900 font-semibold" : "text-muted-foreground"
+                  isActive
+                    ? "bg-secondary text-primary font-semibold"
+                    : "text-muted-foreground"
                 }`
               }
             >

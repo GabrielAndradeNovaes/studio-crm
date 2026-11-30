@@ -10,14 +10,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "default", type = "button", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       primary:
-        "bg-primary text-primary-foreground hover:bg-slate-800 shadow-sm",
+        "bg-primary text-primary-foreground hover:opacity-90 shadow-sm",
       secondary:
-        "bg-secondary text-secondary-foreground hover:bg-slate-200/80",
+        "bg-secondary text-secondary-foreground hover:opacity-85",
       outline:
         "border border-border bg-card text-foreground hover:bg-secondary",
       ghost: "text-foreground hover:bg-secondary",
       destructive:
-        "bg-destructive text-destructive-foreground hover:bg-red-700",
+        "bg-destructive text-destructive-foreground hover:opacity-90",
     };
 
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {

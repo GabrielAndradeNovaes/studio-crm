@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -90,7 +93,14 @@ def test_production_infra_artifacts_hardening_invariants() -> None:
     assert 'max-size: "10m"' in compose_prod
     assert 'max-file: "5"' in compose_prod
 
-    # Caddyfile provê fallback SPA, compressão, CSP compatível com data: (assinatura canvas) e proxy /api/*
+    # Caddyfile provê fallback SPA, compressão, CSP compatível com data: (assinatura canvas) e hash do script anti-FOUC
+    index_html = (REPO_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    inline_script_match = re.search(r"<script>([^<]+)</script>", index_html)
+    assert inline_script_match is not None
+    expected_csp_hash = "sha256-" + base64.b64encode(
+        hashlib.sha256(inline_script_match.group(1).encode("utf-8")).digest()
+    ).decode("ascii")
+    assert expected_csp_hash in caddyfile
     assert "try_files {path} /index.html" in caddyfile
     assert "reverse_proxy backend:8000" in caddyfile
     assert "Content-Security-Policy" in caddyfile

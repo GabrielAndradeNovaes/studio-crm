@@ -115,8 +115,8 @@ crm/
         ├── components/
         │   ├── layout/              # AppShell responsivo, ErrorBoundary e StudioBlockedScreen
         │   └── ui/                  # Primitivos, ModalDialog (<dialog>) e AccessibleTabs
-        └── features/                # Páginas modulares: auth, studio, clients, appointments,
-                                     # anamnesis, piercing, pos, finance e audit
+        └── features/                # Páginas modulares: auth, theme, studio, clients,
+                                     # appointments, anamnesis, piercing, pos, finance e audit
 ```
 
 ---
