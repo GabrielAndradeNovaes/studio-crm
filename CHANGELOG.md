@@ -13,6 +13,9 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
   - Seletor tri-state de modo de luminosidade (**Sistema**, **Claro** e **Escuro**) baseado em `<meta name="color-scheme">` + CSS `color-scheme: light dark`, `light-dark()`, prevenção síncrona de FOUC com hash SHA-256 autorizado na `Content-Security-Policy` do Caddy e sincronização automática entre abas (`storage`).
   - Seção dedicada **"Aparência & Temas de Cores"** na tela **Minha Conta** (`/account` — `AccountSecurityPage.tsx`) e botão rápido de acesso no cabeçalho mobile (`AppShell.tsx`).
 
+### Corrigido
+- Ativado `server.watch.usePolling` no `vite.config.ts` e `CHOKIDAR_USEPOLLING` no `docker-compose.yml` para garantir hot-reload imediato em bind mounts Windows/WSL2.
+
 ---
 
 ## [1.1.0] - 2026-11-30 — Fase 6: Infraestrutura de Produção, Deploy Seguro (HTTPS), Backup/Restore e CI/CD
