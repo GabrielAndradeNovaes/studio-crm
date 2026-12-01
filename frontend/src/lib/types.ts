@@ -8,6 +8,17 @@ export type LeadSource =
   | "PASSANTE"
   | "OUTRO";
 export type PiercingItemType = "JEWELRY" | "AFTERCARE_PRODUCT";
+export type PiercingServiceCategory =
+  | "PIERCING"
+  | "JEWELRY_CHANGE"
+  | "REINSERTION"
+  | "DOWNSIZE"
+  | "OTHER";
+export type CommissionRuleTargetType =
+  | "SERVICE"
+  | "SERVICE_CATEGORY"
+  | "PRODUCT"
+  | "PRODUCT_TYPE";
 export type InventoryMovementType =
   | "IN_PURCHASE"
   | "OUT_SALE"
@@ -166,6 +177,7 @@ export interface PiercingServiceItem {
   id: string;
   studio_id: string;
   name: string;
+  service_category: PiercingServiceCategory;
   anatomical_site: string;
   duration_minutes: number;
   base_price: string;
@@ -354,6 +366,9 @@ export interface SaleItemRecord {
   discount_amount: string;
   total_item_amount: string;
   unit_cost_snapshot?: string;
+  commission_pct_snapshot?: string;
+  commission_amount?: string;
+  commission_rule_label?: string | null;
 }
 
 export interface SaleRecord {
@@ -391,10 +406,43 @@ export interface CommissionItemRecord {
   base_amount: string;
   commission_pct_snapshot: string;
   commission_amount: string;
+  commission_rule_label: string | null;
   status: CommissionStatus;
   paid_at: string | null;
   payout_transaction_id: string | null;
   created_at: string;
+}
+
+export interface CommissionRuleRecord {
+  id: string;
+  studio_id: string;
+  name: string;
+  professional_id: string | null;
+  professional_name: string | null;
+  target_type: CommissionRuleTargetType;
+  service_id: string | null;
+  service_name: string | null;
+  service_category: PiercingServiceCategory | null;
+  product_id: string | null;
+  product_name: string | null;
+  product_item_type: PiercingItemType | null;
+  target_display_label: string;
+  commission_pct: string;
+  studio_pct: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommissionResolvePreviewData {
+  professional_id: string;
+  professional_name: string;
+  item_kind: SaleItemKind;
+  commission_pct: string;
+  studio_pct: string;
+  rule_label: string;
+  matched_rule_id: string | null;
+  source: string;
 }
 
 export interface MyCommissionsSummary {

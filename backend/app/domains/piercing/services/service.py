@@ -6,7 +6,7 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_log
-from app.core.enums import AuditAction
+from app.core.enums import AuditAction, PiercingServiceCategory
 from app.core.rbac import TenantContext
 from app.domains.piercing.services.models import PiercingService
 from app.domains.piercing.services.repository import PiercingServiceRepository
@@ -22,11 +22,17 @@ async def list_piercing_services(
     *,
     q: str | None = None,
     anatomical_site: str | None = None,
+    service_category: PiercingServiceCategory | None = None,
     active_only: bool = False,
 ) -> list[PiercingService]:
     repo = PiercingServiceRepository(session, tenant.studio_id)
     return list(
-        await repo.search(q=q, anatomical_site=anatomical_site, active_only=active_only)
+        await repo.search(
+            q=q,
+            anatomical_site=anatomical_site,
+            service_category=service_category,
+            active_only=active_only,
+        )
     )
 
 
@@ -50,6 +56,7 @@ async def create_piercing_service(
     service = PiercingService(
         studio_id=tenant.studio_id,
         name=payload.name.strip(),
+        service_category=payload.service_category,
         anatomical_site=payload.anatomical_site.strip(),
         duration_minutes=payload.duration_minutes,
         base_price=payload.base_price,
@@ -73,6 +80,7 @@ async def create_piercing_service(
         action=AuditAction.CREATE,
         metadata_diff={
             "name": service.name,
+            "service_category": service.service_category.value,
             "anatomical_site": service.anatomical_site,
             "base_price": str(service.base_price),
         },

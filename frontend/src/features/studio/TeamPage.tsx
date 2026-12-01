@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, UserPlus, UserX } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Pencil, Percent, UserPlus, UserX } from "lucide-react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui/primitives";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -14,6 +15,7 @@ import type {
 export function TeamPage() {
   const { currentStudio } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const isOwner = currentStudio?.role === "OWNER";
 
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -123,18 +125,27 @@ export function TeamPage() {
         </div>
 
         {isOwner && (
-          <Button
-            onClick={() => {
-              setFormError(null);
-              setRole("PROFESSIONAL");
-              setServicePct("40.00");
-              setProductPct("10.00");
-              setCreateOpen(true);
-            }}
-          >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            Adicionar Membro
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => navigate("/finance/commissions?tab=rules")}
+            >
+              <Percent className="h-4 w-4" aria-hidden="true" />
+              Regras de Comissão
+            </Button>
+            <Button
+              onClick={() => {
+                setFormError(null);
+                setRole("PROFESSIONAL");
+                setServicePct("40.00");
+                setProductPct("10.00");
+                setCreateOpen(true);
+              }}
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Adicionar Membro
+            </Button>
+          </div>
         )}
       </div>
 
@@ -191,7 +202,19 @@ export function TeamPage() {
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              navigate(
+                                `/finance/commissions?tab=rules&professionalId=${member.user_id}`
+                              )
+                            }
+                          >
+                            <Percent className="h-3.5 w-3.5" aria-hidden="true" />
+                            Regras
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"

@@ -2,7 +2,16 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Enum,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import (
@@ -13,6 +22,7 @@ from app.core.database import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
+from app.core.enums import PiercingServiceCategory
 
 
 class PiercingService(
@@ -26,11 +36,31 @@ class PiercingService(
     __tablename__ = "piercing_services"
     __table_args__ = (
         Index("ix_piercing_services_studio_site", "studio_id", "anatomical_site"),
+        Index(
+            "ix_piercing_services_studio_category",
+            "studio_id",
+            "service_category",
+        ),
         CheckConstraint("duration_minutes > 0", name="duration_positive"),
         CheckConstraint("base_price >= 0", name="base_price_non_negative"),
+        CheckConstraint(
+            "return_days_downsize IS NULL OR return_days_downsize >= 0",
+            name="downsize_days_non_negative",
+        ),
     )
 
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    service_category: Mapped[PiercingServiceCategory] = mapped_column(
+        Enum(
+            PiercingServiceCategory,
+            name="piercing_service_category_enum",
+            native_enum=False,
+            length=40,
+        ),
+        default=PiercingServiceCategory.PIERCING,
+        server_default=PiercingServiceCategory.PIERCING.value,
+        nullable=False,
+    )
     anatomical_site: Mapped[str] = mapped_column(String(80), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     base_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

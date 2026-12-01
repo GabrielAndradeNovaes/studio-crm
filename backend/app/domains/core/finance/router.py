@@ -3,19 +3,28 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.enums import (
+    CommissionRuleTargetType,
     CommissionStatus,
     FinancialTransactionCategory,
     FinancialTransactionType,
+    SaleItemKind,
     SaleStatus,
     StudioRole,
 )
 from app.core.rbac import TenantContext, get_active_tenant_context, require_roles
+from app.domains.core.finance.commission_rules_service import (
+    create_commission_rule,
+    list_commission_rules,
+    preview_commission_resolution,
+    soft_delete_commission_rule,
+    update_commission_rule,
+)
 from app.domains.core.finance.ledger_service import (
     create_manual_financial_transaction,
     get_daily_operational_register,
@@ -38,6 +47,10 @@ from app.domains.core.finance.schemas import (
     CommissionItemResponse,
     CommissionPayoutRequest,
     CommissionPayoutResponse,
+    CommissionResolvePreviewResponse,
+    CommissionRuleCreateRequest,
+    CommissionRuleResponse,
+    CommissionRuleUpdateRequest,
     DailyRegisterResponse,
     ExecutiveDashboardResponse,
     FinancialTransactionResponse,
@@ -140,6 +153,94 @@ async def refund_sale_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> SaleOwnerResponse:
     return await refund_sale(db, tenant, sale_id, payload, request=request)
+
+
+@router.get(
+    "/commission-rules",
+    response_model=list[CommissionRuleResponse],
+)
+async def list_commission_rules_endpoint(
+    professional_id: uuid.UUID | None = Query(default=None),
+    global_only: bool = Query(default=False),
+    target_type: CommissionRuleTargetType | None = Query(default=None),
+    active_only: bool = Query(default=False),
+    tenant: TenantContext = Depends(require_roles(StudioRole.OWNER)),
+    db: AsyncSession = Depends(get_db),
+) -> list[CommissionRuleResponse]:
+    return await list_commission_rules(
+        db,
+        tenant,
+        professional_id=professional_id,
+        global_only=global_only,
+        target_type=target_type,
+        active_only=active_only,
+    )
+
+
+@router.get(
+    "/commission-rules/resolve-preview",
+    response_model=CommissionResolvePreviewResponse,
+)
+async def preview_commission_rule_endpoint(
+    professional_id: uuid.UUID = Query(...),
+    item_kind: SaleItemKind = Query(...),
+    service_id: uuid.UUID | None = Query(default=None),
+    product_id: uuid.UUID | None = Query(default=None),
+    tenant: TenantContext = Depends(require_roles(StudioRole.OWNER)),
+    db: AsyncSession = Depends(get_db),
+) -> CommissionResolvePreviewResponse:
+    return await preview_commission_resolution(
+        db,
+        tenant,
+        professional_id=professional_id,
+        item_kind=item_kind,
+        service_id=service_id,
+        product_id=product_id,
+    )
+
+
+@router.post(
+    "/commission-rules",
+    response_model=CommissionRuleResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_commission_rule_endpoint(
+    payload: CommissionRuleCreateRequest,
+    request: Request,
+    tenant: TenantContext = Depends(require_roles(StudioRole.OWNER)),
+    db: AsyncSession = Depends(get_db),
+) -> CommissionRuleResponse:
+    return await create_commission_rule(db, tenant, payload, request=request)
+
+
+@router.patch(
+    "/commission-rules/{rule_id}",
+    response_model=CommissionRuleResponse,
+)
+async def update_commission_rule_endpoint(
+    rule_id: uuid.UUID,
+    payload: CommissionRuleUpdateRequest,
+    request: Request,
+    tenant: TenantContext = Depends(require_roles(StudioRole.OWNER)),
+    db: AsyncSession = Depends(get_db),
+) -> CommissionRuleResponse:
+    return await update_commission_rule(
+        db, tenant, rule_id, payload, request=request
+    )
+
+
+@router.delete(
+    "/commission-rules/{rule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_commission_rule_endpoint(
+    rule_id: uuid.UUID,
+    request: Request,
+    tenant: TenantContext = Depends(require_roles(StudioRole.OWNER)),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await soft_delete_commission_rule(db, tenant, rule_id, request=request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

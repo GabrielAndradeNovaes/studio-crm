@@ -36,6 +36,21 @@ class PiercingItemType(str, enum.Enum):
     AFTERCARE_PRODUCT = "AFTERCARE_PRODUCT"
 
 
+class PiercingServiceCategory(str, enum.Enum):
+    PIERCING = "PIERCING"
+    JEWELRY_CHANGE = "JEWELRY_CHANGE"
+    REINSERTION = "REINSERTION"
+    DOWNSIZE = "DOWNSIZE"
+    OTHER = "OTHER"
+
+
+class CommissionRuleTargetType(str, enum.Enum):
+    SERVICE = "SERVICE"
+    SERVICE_CATEGORY = "SERVICE_CATEGORY"
+    PRODUCT = "PRODUCT"
+    PRODUCT_TYPE = "PRODUCT_TYPE"
+
+
 class InventoryMovementType(str, enum.Enum):
     IN_PURCHASE = "IN_PURCHASE"
     OUT_SALE = "OUT_SALE"

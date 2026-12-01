@@ -5,6 +5,26 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.3.0] - 2026-12-01 — Motor Flexível de Regras de Comissão por Categoria, Serviço e Produto
+
+### Adicionado
+- **Evolução do Schema e Migration `20261201_0006` (`commission_rules_engine`):**
+  - Coluna `service_category` (`PIERCING`, `JEWELRY_CHANGE`, `REINSERTION`, `DOWNSIZE`, `OTHER`) em `piercing_services` com `return_days_downsize` opcional (`NULL` ou `0`) para que trocas de joia e recolocações pós-exame não gerem lembretes falsos de downsize.
+  - Nova tabela multi-tenant `commission_rules` (`TenantModelMixin` + `AuditActorsMixin` + soft delete) com `CHECK` de alvo exclusivo (`SERVICE`, `SERVICE_CATEGORY`, `PRODUCT`, `PRODUCT_TYPE`) e índice único parcial `NULLS NOT DISTINCT` no PostgreSQL 16 (`WHERE is_active = true AND deleted_at IS NULL`).
+  - Snapshots imutáveis `commission_pct_snapshot`, `commission_amount` e `commission_rule_label` em `sale_items` e `commission_rule_label` em `commissions`.
+- **Motor Determinístico de Precedência (`commission_rules_service.py`):**
+  - Resolvedor central `resolve_commission_rule` / `evaluate_commission_precedence` com 5 níveis de prioridade (Profissional + Item -> Profissional + Categoria/Tipo -> Estúdio Global + Item -> Estúdio Global + Categoria/Tipo -> Fallback `studio_memberships`).
+  - Regra contábil limpa para comissão `0.00%` (100% Estúdio): grava o snapshot em `sale_items` sem gerar linhas `PENDING` zeradas em `commissions`.
+  - Suporte integral a comissão `100.00%` (100% Profissional) respeitando rateio proporcional de taxa quando `studios.commission_deducts_payment_fee` estiver ativo.
+- **Novos Endpoints Exclusivos `OWNER` (`/api/v1/finance/commission-rules`):**
+  - `GET /commission-rules`, `GET /commission-rules/resolve-preview`, `POST /commission-rules` (`409 COMMISSION_RULE_CONFLICT`), `PATCH /commission-rules/{rule_id}` e `DELETE /commission-rules/{rule_id}` com auditoria em `audit_logs` e filtro `service_category` em `GET /api/v1/piercing/services`.
+- **Frontend Responsivo & Transparência:**
+  - Seletor e filtro de Categoria do Serviço + controle explícito de downsize em `PiercingServicesPage.tsx`.
+  - Nova aba **"Regras de Comissão"** em `CommissionsPage.tsx` (com atalhos diretos em `TeamPage.tsx`), resumo das regras base da equipe, simulador instantâneo `resolve-preview`, formulário com divisão `% Profissional` vs `% Estúdio` em tempo real (`0%`, `50%`, `100%`), toggle de ativação em 1 clique e exibição de `commission_rule_label` no extrato do `OWNER` e do `PROFESSIONAL`.
+  - Suíte automatizada `backend/tests/finance/test_commission_rules_engine.py` cobrindo o cenário completo Pablo & Isabela, hierarquia de 5 níveis, imutabilidade histórica, conflitos `409`, RBAC `403`, anti-IDOR `404` e serviços sem downsize.
+
+---
+
 ## [1.2.0] - 2026-11-30 — Personalização Visual Multi-Temas e Modo Claro/Escuro/Sistema
 
 ### Adicionado

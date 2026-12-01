@@ -36,6 +36,9 @@ from app.domains.core.appointments.models import Appointment
 from app.domains.core.appointments.repository import AppointmentRepository
 from app.domains.core.clients.models import Client
 from app.domains.core.clients.repository import ClientRepository
+from app.domains.core.finance.commission_rules_service import (
+    evaluate_commission_precedence,
+)
 from app.domains.core.finance.models import (
     Commission,
     FinancialTransaction,
@@ -51,6 +54,7 @@ from app.domains.core.finance.money import (
 )
 from app.domains.core.finance.repository import (
     CommissionRepository,
+    CommissionRuleRepository,
     FinancialTransactionRepository,
     PaymentRepository,
     SaleItemRepository,
@@ -215,6 +219,9 @@ async def serialize_sales_for_role(
                     unit_cost_snapshot=it.unit_cost_snapshot,
                     discount_amount=it.discount_amount,
                     total_item_amount=it.total_item_amount,
+                    commission_pct_snapshot=it.commission_pct_snapshot,
+                    commission_amount=it.commission_amount,
+                    commission_rule_label=it.commission_rule_label,
                 )
                 for it in s_items
             ]
@@ -355,6 +362,7 @@ async def checkout_pos_sale(
 
     # 4. Carrega serviços e memberships de profissionais envolvidos
     svc_repo = PiercingServiceRepository(session, tenant.studio_id)
+    services_cache: dict[uuid.UUID, PiercingService] = {}
     membership_repo = StudioMembershipRepository(session, tenant.studio_id)
     memberships_cache: dict[uuid.UUID, StudioMembership] = {}
 
@@ -393,10 +401,14 @@ async def checkout_pos_sale(
             unit_cost = money(prod.cost_price)
             desc = prod.name
         elif item_in.item_kind == SaleItemKind.PIERCING_SERVICE:
-            svc: PiercingService = await svc_repo.get_by_id_or_404(
-                item_in.service_id,  # type: ignore[arg-type]
-                detail="Serviço de perfuração não encontrado.",
-            )
+            sid = item_in.service_id  # type: ignore[assignment]
+            assert sid is not None
+            if sid not in services_cache:
+                services_cache[sid] = await svc_repo.get_by_id_or_404(
+                    sid,
+                    detail="Serviço de perfuração não encontrado.",
+                )
+            svc = services_cache[sid]
             unit_price = (
                 money(item_in.unit_price)
                 if item_in.unit_price is not None
@@ -664,21 +676,47 @@ async def checkout_pos_sale(
             )
         )
 
-    # 10. Motor de Comissões por item
+    # 10. Motor Determinístico de Comissões por item (precedência 5 níveis)
     total_sale_fees = money(checkout_fees_total + applied_deposit_fee)
     comm_repo = CommissionRepository(session, tenant.studio_id)
+    rule_repo = CommissionRuleRepository(session, tenant.studio_id)
+
+    involved_prof_ids = list(memberships_cache.keys())
+    active_rules = await rule_repo.list_active_for_professionals(involved_prof_ids)
+
+    prof_names_map: dict[uuid.UUID, str] = {}
+    if involved_prof_ids:
+        with bypass_tenant_filter():
+            u_rows = (
+                await session.execute(
+                    sa.select(User).where(User.id.in_(involved_prof_ids))
+                )
+            ).scalars().all()
+        prof_names_map = {u.id: u.name for u in u_rows}
 
     for si in saved_items:
-        if si.professional_id is None or si.total_item_amount <= ZERO:
+        if si.professional_id is None:
             continue
         membership = memberships_cache[si.professional_id]
-        pct = (
-            membership.commission_service_pct
-            if si.item_kind
-            in {SaleItemKind.PIERCING_SERVICE, SaleItemKind.TATTOO_SESSION}
-            else membership.commission_product_pct
+        prof_name = prof_names_map.get(si.professional_id, "Profissional")
+        svc_obj = services_cache.get(si.service_id) if si.service_id else None
+        prod_obj = locked_products.get(si.product_id) if si.product_id else None
+
+        resolved = evaluate_commission_precedence(
+            active_rules=active_rules,
+            professional_id=si.professional_id,
+            professional_name=prof_name,
+            membership=membership,
+            item_kind=si.item_kind,
+            service=svc_obj,
+            product=prod_obj,
         )
-        if pct <= ZERO:
+        pct = resolved.commission_pct
+        si.commission_pct_snapshot = pct
+        si.commission_rule_label = resolved.rule_label
+
+        if si.total_item_amount <= ZERO or pct <= ZERO:
+            si.commission_amount = ZERO
             continue
 
         if (
@@ -694,6 +732,8 @@ async def checkout_pos_sale(
             base_amt = si.total_item_amount
 
         comm_amt = money((base_amt * pct) / HUNDRED)
+        si.commission_amount = comm_amt
+
         if comm_amt > ZERO:
             await comm_repo.add(
                 Commission(
@@ -706,9 +746,12 @@ async def checkout_pos_sale(
                     base_amount=base_amt,
                     commission_pct_snapshot=pct,
                     commission_amount=comm_amt,
+                    commission_rule_label=resolved.rule_label,
                     status=CommissionStatus.PENDING,
                 )
             )
+
+    await session.flush()
 
     await record_audit_log(
         session,
@@ -844,17 +887,22 @@ async def get_sale_receipt(
             sv = svc_map.get(sid)
             if sv is None:
                 continue
-            if sv.aftercare_instructions or sv.return_days_downsize:
+            has_downsize = (
+                sv.return_days_downsize is not None and sv.return_days_downsize > 0
+            )
+            if sv.aftercare_instructions or has_downsize:
                 aftercare_guides.append(
                     SaleReceiptAftercareItem(
                         service_id=sv.id,
                         service_name=sv.name,
                         anatomical_site=sv.anatomical_site,
                         aftercare_instructions=sv.aftercare_instructions,
-                        return_days_downsize=sv.return_days_downsize,
+                        return_days_downsize=(
+                            sv.return_days_downsize if has_downsize else None
+                        ),
                     )
                 )
-            if sv.return_days_downsize and inferred_downsize_date is None:
+            if has_downsize and sv.return_days_downsize and inferred_downsize_date is None:
                 inferred_downsize_date = sale.competence_date + timedelta(
                     days=sv.return_days_downsize
                 )
@@ -1113,6 +1161,7 @@ async def refund_sale(
                     base_amount=money(-comm.base_amount),
                     commission_pct_snapshot=comm.commission_pct_snapshot,
                     commission_amount=money(-comm.commission_amount),
+                    commission_rule_label=comm.commission_rule_label,
                     status=CommissionStatus.PENDING,
                 )
             )

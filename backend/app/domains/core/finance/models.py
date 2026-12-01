@@ -4,6 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
+import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -21,17 +22,22 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import (
+    AuditActorsMixin,
     Base,
+    SoftDeleteMixin,
     TenantModelMixin,
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
 from app.core.enums import (
     CashFlowDirection,
+    CommissionRuleTargetType,
     CommissionStatus,
     FinancialTransactionCategory,
     FinancialTransactionType,
     PaymentMethodCode,
+    PiercingItemType,
+    PiercingServiceCategory,
     SaleItemKind,
     SaleStatus,
 )
@@ -152,6 +158,21 @@ class SaleItem(UUIDPrimaryKeyMixin, TenantModelMixin, Base):
         Numeric(12, 2), default=Decimal("0.00"), nullable=False
     )
     total_item_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    commission_pct_snapshot: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    commission_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    commission_rule_label: Mapped[str | None] = mapped_column(
+        String(160), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -335,6 +356,9 @@ class Commission(UUIDPrimaryKeyMixin, TenantModelMixin, TimestampMixin, Base):
         Numeric(5, 2), nullable=False
     )
     commission_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    commission_rule_label: Mapped[str | None] = mapped_column(
+        String(160), nullable=True
+    )
 
     status: Mapped[CommissionStatus] = mapped_column(
         Enum(CommissionStatus, name="commission_status_enum", native_enum=False),
@@ -349,3 +373,107 @@ class Commission(UUIDPrimaryKeyMixin, TenantModelMixin, TimestampMixin, Base):
         ForeignKey("financial_transactions.id", ondelete="SET NULL"),
         nullable=True,
     )
+
+
+COMMISSION_RULE_SINGLE_TARGET_CHECK = (
+    "(target_type = 'SERVICE' AND service_id IS NOT NULL AND service_category IS NULL "
+    "AND product_id IS NULL AND product_item_type IS NULL) "
+    "OR (target_type = 'SERVICE_CATEGORY' AND service_category IS NOT NULL "
+    "AND service_id IS NULL AND product_id IS NULL AND product_item_type IS NULL) "
+    "OR (target_type = 'PRODUCT' AND product_id IS NOT NULL AND service_id IS NULL "
+    "AND service_category IS NULL AND product_item_type IS NULL) "
+    "OR (target_type = 'PRODUCT_TYPE' AND product_item_type IS NOT NULL "
+    "AND service_id IS NULL AND service_category IS NULL AND product_id IS NULL)"
+)
+
+
+class CommissionRule(
+    UUIDPrimaryKeyMixin,
+    TenantModelMixin,
+    TimestampMixin,
+    SoftDeleteMixin,
+    AuditActorsMixin,
+    Base,
+):
+    """
+    Regra flexível de comissionamento por estúdio (global) ou por profissional,
+    aplicável a serviço específico, categoria de serviço, produto específico ou tipo de produto.
+    """
+
+    __tablename__ = "commission_rules"
+    __table_args__ = (
+        Index(
+            "ix_commission_rules_studio_prof_active",
+            "studio_id",
+            "professional_id",
+            "is_active",
+        ),
+        Index(
+            "uq_commission_rules_active_target",
+            "studio_id",
+            "professional_id",
+            "target_type",
+            "service_id",
+            "service_category",
+            "product_id",
+            "product_item_type",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=sa.text("is_active = true AND deleted_at IS NULL"),
+            sqlite_where=sa.text("is_active = 1 AND deleted_at IS NULL"),
+        ),
+        CheckConstraint(
+            "commission_pct >= 0 AND commission_pct <= 100",
+            name="commission_pct_range",
+        ),
+        CheckConstraint(
+            COMMISSION_RULE_SINGLE_TARGET_CHECK,
+            name="single_target_match",
+        ),
+    )
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    professional_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    target_type: Mapped[CommissionRuleTargetType] = mapped_column(
+        Enum(
+            CommissionRuleTargetType,
+            name="commission_rule_target_type_enum",
+            native_enum=False,
+            length=30,
+        ),
+        nullable=False,
+    )
+    service_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("piercing_services.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    service_category: Mapped[PiercingServiceCategory | None] = mapped_column(
+        Enum(
+            PiercingServiceCategory,
+            name="comm_rule_svc_cat_enum",
+            native_enum=False,
+            length=40,
+        ),
+        nullable=True,
+    )
+    product_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("piercing_products.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    product_item_type: Mapped[PiercingItemType | None] = mapped_column(
+        Enum(
+            PiercingItemType,
+            name="comm_rule_prod_type_enum",
+            native_enum=False,
+            length=30,
+        ),
+        nullable=True,
+    )
+    commission_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

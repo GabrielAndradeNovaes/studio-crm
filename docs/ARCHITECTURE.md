@@ -25,7 +25,7 @@ flowchart TD
         RepoLayer["Camada de Persistência Multi-Tenant\n(with_loader_criteria + BaseTenantRepository)"]
     end
 
-    DB[("PostgreSQL 16\n21 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
+    DB[("PostgreSQL 16\n22 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
 
     Client -->|HTTPS + Bearer JWT + HttpOnly Cookie| MW
     MW --> Guards
@@ -62,18 +62,18 @@ crm/
 │   └── scripts/                     # backup_postgres.sh, restore_postgres.sh, deploy.sh e smoke_test_prod.sh
 ├── docs/
 │   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC, rotas e topologia)
-│   ├── DATABASE.md                  # Modelagem ER, dicionário das 21 tabelas e regras ACID
+│   ├── DATABASE.md                  # Modelagem ER, dicionário das 22 tabelas e regras ACID
 │   └── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
 ├── backend/
 │   ├── Dockerfile                   # Imagem de desenvolvimento
 │   ├── Dockerfile.prod              # Imagem multi-stage hardened (appuser não-root + Gunicorn/UvicornWorker)
 │   ├── entrypoint.prod.sh           # Migrations sob pg_advisory_lock + inicialização dos workers
-│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0005)
+│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0006)
 │   ├── pyproject.toml               # Dependências Python 3.12+, FastAPI, SQLAlchemy 2.0, Pytest
 │   ├── app/
 │   │   ├── main.py                  # Factory FastAPI, CORS guard, headers HTTP e /health/*
 │   │   ├── cli.py                   # CLI administrativa (`python -m app.cli seed-superadmin`)
-│   │   ├── models_registry.py       # Registro central dos 21 modelos ORM para Alembic/testes
+│   │   ├── models_registry.py       # Registro central dos 22 modelos ORM para Alembic/testes
 │   │   ├── api/v1/router.py         # Agregador central de rotas `/api/v1`
 │   │   ├── core/
 │   │   │   ├── config.py            # Settings Pydantic + travas de segurança de produção
@@ -96,14 +96,14 @@ crm/
 │   │       │   ├── clients/         # CRM de clientes, trava de menoridade (<18) e busca rápida
 │   │       │   ├── appointments/    # Agenda sem conflito de horário e gestão de sinal
 │   │       │   ├── anamnesis/       # Templates versionados, fichas imutáveis e link público único
-│   │       │   ├── finance/         # PDV, baixa de estoque, comissões, livro-caixa, estornos e DRE
+│   │       │   ├── finance/         # PDV, regras flexíveis de comissão, livro-caixa, estornos e DRE
 │   │       │   └── audit/           # Consulta paginada da trilha LGPD exclusiva para OWNER
 │   │       ├── piercing/
-│   │       │   ├── services/        # Catálogo de perfurações, tempo, preço e aftercare
+│   │       │   ├── services/        # Catálogo por categoria (perfuração, troca, recolocação, downsize)
 │   │       │   ├── inventory/       # Joias/insumos e Kardex imutável (`SELECT ... FOR UPDATE`)
 │   │       │   └── procedures/      # Ficha técnica (lote de esterilização) e lembretes de downsize
 │   │       └── tattoo/              # Esqueleto pronto do futuro módulo de tatuagem
-│   └── tests/                       # Suíte Pytest assíncrona (23 testes cobrindo Fases 1 a 5)
+│   └── tests/                       # Suíte Pytest assíncrona (28 testes cobrindo Fases 1 a 6 + regras)
 └── frontend/
     └── src/
         ├── App.tsx                  # Roteamento SPA + Guards (Protected, Owner, Staff, Module)
@@ -177,6 +177,7 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | PDV & Comprovante Pós-Piercing (`/finance/sales`, `/receipt`) | — | **Sim** (vê CMV na venda) | **Sim** (**sem CMV/custos**) | Não |
 | Estorno de Vendas e Lançamentos Manuais (`/refund`, `/transactions`) | — | **Exclusivo `OWNER`** | Não | Não |
 | Caixa Operacional do Dia (`/finance/daily-register`) | — | **Sim** | **Sim** (sem custos/lucro) | Não |
+| Regras Flexíveis de Comissão (`/finance/commission-rules`) | — | **Exclusivo `OWNER`** | Bloqueado (`403`) | Bloqueado (`403`) |
 | Comissões (`/commissions`, `/payout` vs `/my-commissions`) | — | **Todos + Liquidar Repasse** | Próprio extrato | **Próprio extrato** |
 | Dashboard Executivo & DRE Simplificada (`/finance/dashboard`) | — | **Exclusivo `OWNER`** | Bloqueado (`403`) | Bloqueado (`403`) |
 | Trilha de Auditoria LGPD (`/audit-logs`) | — | **Exclusivo `OWNER`** | Bloqueado (`403`) | Bloqueado (`403`) |
@@ -286,7 +287,7 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | Método | Rota | Acesso | Descrição |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/piercing/module-status` | Todos do estúdio | Confirma habilitação do módulo Piercing |
-| `GET` | `/api/v1/piercing/services` | Todos do estúdio | Catálogo de perfurações e instruções pós-piercing |
+| `GET` | `/api/v1/piercing/services` | Todos do estúdio | Catálogo de serviços (perfuração, troca, recolocação, downsize) com filtro `service_category` |
 | `GET` | `/api/v1/piercing/services/{service_id}` | Todos do estúdio | Detalhe do serviço |
 | `POST` | `/api/v1/piercing/services` | `OWNER` | Cria serviço de perfuração |
 | `PATCH` | `/api/v1/piercing/services/{service_id}` | `OWNER` | Atualiza serviço |
@@ -317,7 +318,12 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | `GET` | `/api/v1/finance/sales/{sale_id}` | `OWNER`, `RECEPTION` | Detalhe da venda por papel |
 | `GET` | `/api/v1/finance/sales/{sale_id}/receipt` | `OWNER`, `RECEPTION` | Comprovante do cliente + cuidados pós-piercing + data de downsize (zero custos) |
 | `POST` | `/api/v1/finance/sales/{sale_id}/refund` | `OWNER` | Estorno imutável: devolve joias (`RETURN_REFUND`), caixa e reverte/compensa comissões |
-| `GET` | `/api/v1/finance/commissions` | `OWNER` | Lista gerencial de comissões da equipe |
+| `GET` | `/api/v1/finance/commission-rules` | `OWNER` | Lista regras personalizadas de comissão (estúdio global e por profissional) |
+| `GET` | `/api/v1/finance/commission-rules/resolve-preview` | `OWNER` | Simula a regra vencedora e divisão `% Profissional` vs `% Estúdio` |
+| `POST` | `/api/v1/finance/commission-rules` | `OWNER` | Cria regra personalizada validando conflito ativo (`409 COMMISSION_RULE_CONFLICT`) |
+| `PATCH` | `/api/v1/finance/commission-rules/{rule_id}` | `OWNER` | Atualiza percentual, nome, alvo ou status `is_active` da regra |
+| `DELETE` | `/api/v1/finance/commission-rules/{rule_id}` | `OWNER` | *Soft delete* auditado da regra de comissão |
+| `GET` | `/api/v1/finance/commissions` | `OWNER` | Lista gerencial de comissões da equipe (inclui `commission_rule_label`) |
 | `POST` | `/api/v1/finance/commissions/payout` | `OWNER` | Liquida comissões `PENDING` gerando `COMMISSION_PAYOUT` único no caixa |
 | `GET` | `/api/v1/finance/my-commissions` | Todos do estúdio | Resumo e extrato individual de comissões do usuário logado |
 | `GET` | `/api/v1/finance/transactions` | `OWNER` | Livro-caixa imutável com totais de entradas, saídas e saldo |

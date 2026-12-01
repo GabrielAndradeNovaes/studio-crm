@@ -12,6 +12,7 @@ from app.domains.core.auth.models import PasswordResetToken, RefreshToken
 from app.domains.core.clients.models import Client
 from app.domains.core.finance.models import (
     Commission,
+    CommissionRule,
     FinancialTransaction,
     Payment,
     Sale,
@@ -46,4 +47,5 @@ __all__ = [
     "Payment",
     "FinancialTransaction",
     "Commission",
+    "CommissionRule",
 ]

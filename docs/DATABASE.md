@@ -1,6 +1,6 @@
 # Banco de Dados & Integridade Contábil — Studio Flow SaaS
 
-Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **21 tabelas** do schema após a migration `20261127_0005`.
+Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **22 tabelas** do schema após a migration `20261201_0006`.
 
 ---
 
@@ -49,6 +49,11 @@ erDiagram
     SALES ||--o{ COMMISSIONS : "gera"
     SALE_ITEMS |o--o{ COMMISSIONS : "calcula item"
     FINANCIAL_TRANSACTIONS |o--o{ COMMISSIONS : "liquida repasse"
+
+    STUDIOS ||--o{ COMMISSION_RULES : "define regras"
+    USERS |o--o{ COMMISSION_RULES : "personaliza profissional"
+    PIERCING_SERVICES |o--o{ COMMISSION_RULES : "alvo servico"
+    PIERCING_PRODUCTS |o--o{ COMMISSION_RULES : "alvo produto"
 ```
 
 ---
@@ -57,14 +62,14 @@ erDiagram
 
 | Classificação | Tabelas | Regra de Integridade |
 | :--- | :--- | :--- |
-| **Mutáveis com Soft Delete (`deleted_at`)** | `users`, `clients`, `piercing_services`, `piercing_products`, `appointments` | Exclusão física proibida na operação; `deleted_at` preserva FKs históricas em vendas, anamneses e Kardex. |
+| **Mutáveis com Soft Delete (`deleted_at`)** | `users`, `clients`, `piercing_services`, `piercing_products`, `appointments`, `commission_rules` | Exclusão física proibida na operação; `deleted_at` preserva FKs históricas em vendas, anamneses e Kardex. |
 | **Configuração / Estado Operacional** | `studios`, `studio_memberships`, `payment_method_configs`, `anamnesis_templates`, `anamnesis_public_links`, `piercing_procedures`, `refresh_tokens`, `password_reset_tokens` | Atualizam flags controladas (`is_active`, `used_at`, `revoked_at`, `downsize_completed_at`). Templates criam nova linha `version + 1` ao editar. |
 | **Transacionais com Transição Controlada** | `sales`, `commissions` | Sem `DELETE`; `sales.status` transita apenas `COMPLETED -> REFUNDED`; `commissions.status` transita `PENDING -> PAID` ou `PENDING -> REVERSED` (comissões `PAID` nunca são apagadas; estornos inserem novo registro compensatório negativo). |
 | **Estritamente Imutáveis / Append-Only** | `anamnesis_records`, `inventory_movements`, `payments`, `financial_transactions`, `audit_logs` | **Zero `UPDATE` de valores e zero `DELETE`**. Correções contábeis ou de estoque ocorrem exclusivamente via novos registros (`REVERSAL` / `RETURN_REFUND` / `ADJUSTMENT`). |
 
 ---
 
-## 3. Dicionário Completo das Tabelas (21 Tabelas)
+## 3. Dicionário Completo das Tabelas (22 Tabelas)
 
 > Convenções globais: todas as chaves primárias (`id`) são `UUID` geradas na aplicação; todos os carimbos temporais usam `TIMESTAMPTZ` em UTC; todos os valores monetários usam `NUMERIC(12,2)` mapeado para `Decimal` (`ROUND_HALF_UP`).
 
@@ -102,9 +107,9 @@ erDiagram
   - `ix_clients_studio_name` (`(studio_id, full_name)`)
   - `uq_clients_studio_whatsapp_active`: `UNIQUE (studio_id, whatsapp) WHERE deleted_at IS NULL` (permite recadastrar um WhatsApp caso o cliente anterior tenha sofrido *soft delete*).
 
-### 3.9 `piercing_services` (Catálogo de Perfurações)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 150), `anatomical_site` (VARCHAR 80), `duration_minutes` (INTEGER), `base_price` (`NUMERIC(12,2)`), `return_days_downsize` (INTEGER NULL), `aftercare_instructions` (TEXT NULL), `is_active` (BOOLEAN), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
-- **Constraints `CHECK` & Índices:** `ck_piercing_services_duration_positive` (`duration_minutes > 0`), `ck_piercing_services_base_price_non_negative` (`base_price >= 0`), `ix_piercing_services_studio_site` (`(studio_id, anatomical_site)`).
+### 3.9 `piercing_services` (Catálogo de Serviços e Perfurações)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 150), `service_category` (VARCHAR 40, padrão `'PIERCING'`: `PIERCING|JEWELRY_CHANGE|REINSERTION|DOWNSIZE|OTHER`), `anatomical_site` (VARCHAR 80), `duration_minutes` (INTEGER), `base_price` (`NUMERIC(12,2)`), `return_days_downsize` (INTEGER NULL — `NULL` ou `0` em serviços sem lembrete de retorno), `aftercare_instructions` (TEXT NULL), `is_active` (BOOLEAN), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Constraints `CHECK` & Índices:** `ck_piercing_services_duration_positive` (`duration_minutes > 0`), `ck_piercing_services_base_price_non_negative` (`base_price >= 0`), `ck_piercing_services_downsize_days_non_negative` (`return_days_downsize IS NULL OR return_days_downsize >= 0`), `ix_piercing_services_studio_site` (`(studio_id, anatomical_site)`), `ix_piercing_services_studio_category` (`(studio_id, service_category)`).
 
 ### 3.10 `piercing_products` (Joias e Insumos Pós-Piercing)
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `sku` (VARCHAR 60 NULL), `name` (VARCHAR 160), `item_type` (VARCHAR 30: `JEWELRY|AFTERCARE_PRODUCT`), `category_site` (VARCHAR 80 NULL), `material` (VARCHAR 80 NULL), `threading_type` (VARCHAR 60 NULL), `gauge_thickness` (VARCHAR 32 NULL), `length_diameter` (VARCHAR 32 NULL), `cost_price` (`NUMERIC(12,2)` — confidencial `OWNER`), `sale_price` (`NUMERIC(12,2)`), `stock_quantity` (INTEGER), `min_stock_alert` (INTEGER), `is_active` (BOOLEAN), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
@@ -141,7 +146,7 @@ erDiagram
 - **Constraints `CHECK` & Índices:** `subtotal_amount >= 0`, `discount_amount >= 0`, `deposit_deducted_amount >= 0`, `total_due_amount >= 0`, `total_cost_snapshot >= 0`; `ix_sales_studio_comp_status` (`(studio_id, competence_date, status)`), `ix_sales_studio_appt` (`(studio_id, appointment_id)`).
 
 ### 3.18 `sale_items` (Linhas de Itens Vendidos)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `sale_id` (FK `sales.id` CASCADE), `item_kind` (VARCHAR 30: `PIERCING_SERVICE|PIERCING_PRODUCT|TATTOO_SESSION`), `service_id` (FK `piercing_services.id` SET NULL), `product_id` (FK `piercing_products.id` SET NULL), `professional_id` (FK `users.id` SET NULL), `description_snapshot` (VARCHAR 180), `quantity` (INTEGER), `unit_price` (`NUMERIC(12,2)`), `unit_cost_snapshot` (`NUMERIC(12,2)` — confidencial `OWNER`), `discount_amount` (`NUMERIC(12,2)`), `total_item_amount` (`NUMERIC(12,2)`), `created_at`.
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `sale_id` (FK `sales.id` CASCADE), `item_kind` (VARCHAR 30: `PIERCING_SERVICE|PIERCING_PRODUCT|TATTOO_SESSION`), `service_id` (FK `piercing_services.id` SET NULL), `product_id` (FK `piercing_products.id` SET NULL), `professional_id` (FK `users.id` SET NULL), `description_snapshot` (VARCHAR 180), `quantity` (INTEGER), `unit_price` (`NUMERIC(12,2)`), `unit_cost_snapshot` (`NUMERIC(12,2)` — confidencial `OWNER`), `discount_amount` (`NUMERIC(12,2)`), `total_item_amount` (`NUMERIC(12,2)`), `commission_pct_snapshot` (`NUMERIC(5,2)`, padrão `0.00`), `commission_amount` (`NUMERIC(12,2)`, padrão `0.00`), `commission_rule_label` (VARCHAR 160 NULL — rótulo congelado da regra aplicada), `created_at`.
 - **Constraints `CHECK` & Índices:** `quantity > 0`, `unit_price >= 0`, `unit_cost_snapshot >= 0`, `discount_amount >= 0`, `total_item_amount >= 0`; `ix_sale_items_studio_sale` (`(studio_id, sale_id)`), `ix_sale_items_professional_id`.
 
 ### 3.19 `payments` (Pagamentos de Sinal e Checkout)
@@ -153,8 +158,16 @@ erDiagram
 - **Constraints `CHECK` & Índices:** `gross_amount > 0`, `fee_amount >= 0`; `ix_fin_tx_studio_comp_type` (`(studio_id, competence_date, type, category)`).
 
 ### 3.21 `commissions` (Comissões por Item e Ajustes de Repasse)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `professional_id` (FK `users.id` RESTRICT), `sale_id` (FK `sales.id` RESTRICT), `sale_item_id` (FK `sale_items.id` SET NULL), `item_kind` (VARCHAR 30), `description` (VARCHAR 200), `base_amount` (`NUMERIC(12,2)` — aceita valor negativo em ajustes compensatórios de vendas pagas estornadas), `commission_pct_snapshot` (`NUMERIC(5,2)`), `commission_amount` (`NUMERIC(12,2)`), `status` (VARCHAR 20: `PENDING|PAID|REVERSED`), `paid_at` (TIMESTAMPTZ NULL), `payout_transaction_id` (FK `financial_transactions.id` SET NULL), `created_at`, `updated_at`.
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `professional_id` (FK `users.id` RESTRICT), `sale_id` (FK `sales.id` RESTRICT), `sale_item_id` (FK `sale_items.id` SET NULL), `item_kind` (VARCHAR 30), `description` (VARCHAR 200), `base_amount` (`NUMERIC(12,2)` — aceita valor negativo em ajustes compensatórios de vendas pagas estornadas), `commission_pct_snapshot` (`NUMERIC(5,2)`), `commission_amount` (`NUMERIC(12,2)`), `commission_rule_label` (VARCHAR 160 NULL — rótulo imutável da regra aplicada no fechamento), `status` (VARCHAR 20: `PENDING|PAID|REVERSED`), `paid_at` (TIMESTAMPTZ NULL), `payout_transaction_id` (FK `financial_transactions.id` SET NULL), `created_at`, `updated_at`.
 - **Índices Compostos:** `ix_commissions_studio_prof_status` (`(studio_id, professional_id, status)`), `ix_commissions_studio_sale` (`(studio_id, sale_id)`).
+
+### 3.22 `commission_rules` (Motor Flexível de Regras de Comissão)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 120), `professional_id` (FK `users.id` CASCADE, NULLABLE — `NULL` indica regra global do estúdio), `target_type` (VARCHAR 30: `SERVICE|SERVICE_CATEGORY|PRODUCT|PRODUCT_TYPE`), `service_id` (FK `piercing_services.id` CASCADE, NULLABLE), `service_category` (VARCHAR 40 NULLABLE), `product_id` (FK `piercing_products.id` CASCADE, NULLABLE), `product_item_type` (VARCHAR 30 NULLABLE: `JEWELRY|AFTERCARE_PRODUCT`), `commission_pct` (`NUMERIC(5,2)` de `0.00` a `100.00`), `is_active` (BOOLEAN, padrão `true`), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Constraints `CHECK` & Índice Único Parcial:**
+  - `ck_commission_rules_commission_pct_range`: `commission_pct >= 0 AND commission_pct <= 100`.
+  - `ck_commission_rules_single_target_match`: garante que apenas a coluna alvo correspondente ao `target_type` esteja preenchida e as demais sejam `NULL`.
+  - `uq_commission_rules_active_target`: índice único parcial `NULLS NOT DISTINCT` no PostgreSQL 16 sobre `(studio_id, professional_id, target_type, service_id, service_category, product_id, product_item_type) WHERE is_active = true AND deleted_at IS NULL`, impedindo regras ativas conflitantes mesmo quando `professional_id` ou alvos não aplicáveis são `NULL`.
+  - Índices: `ix_commission_rules_studio_id`, `ix_commission_rules_studio_prof_active` (`(studio_id, professional_id, is_active)`).
 
 ---
 
@@ -167,6 +180,7 @@ erDiagram
 | `20261126_0003` | `20261126_0003_phase3_appointments_anamnesis_procedures.py` | `appointments`, `anamnesis_templates` (com backfill automático), `anamnesis_records`, `anamnesis_public_links` e `piercing_procedures`. |
 | `20261127_0004` | `20261127_0004_phase4_pos_sales_commissions_ledger.py` | PDV e motor financeiro: `sales`, `sale_items`, `payments`, `financial_transactions` e `commissions`. |
 | `20261127_0005` | `20261127_0005_phase5_password_reset_tokens.py` | Recuperação segura de senha com uso único: `password_reset_tokens`. |
+| `20261201_0006` | `20261201_0006_commission_rules_engine.py` | `service_category` em `piercing_services`, tabela `commission_rules` (`NULLS NOT DISTINCT`) e snapshots `commission_rule_label` em `sale_items` e `commissions`. |
 
 ---
 
@@ -180,8 +194,10 @@ erDiagram
 - Vincular uma joia na ficha técnica (`piercing_procedures`) registra apenas rastreabilidade sanitária (lote de esterilização) e **não** altera `stock_quantity`.
 - No checkout do PDV (e no estorno), os `product_id`s envolvidos são **ordenados deterministicamente** (`sorted(..., key=str)`) antes de executar `SELECT ... FOR UPDATE`, eliminando *race conditions* de estoque negativo e prevenindo *deadlocks* entre caixas simultâneos.
 
-### 5.3 Snapshots Congelados e Clawback de Comissões Pagas
-- Toda venda congela `unit_cost_snapshot`, `total_cost_snapshot`, `fee_percentage_snapshot` e `commission_pct_snapshot`. Alterações futuras no custo de reposição de uma joia ou nas taxas da maquininha nunca distorcem vendas ou DREs passadas.
+### 5.3 Motor de Precedência de Comissões, Snapshots Congelados e Clawback
+- **Hierarquia Determinística de 5 Níveis (`resolve_commission_rule`):** Para cada item com profissional vinculado, o sistema avalia da regra mais específica para a geral: (1) Profissional + Item específico -> (2) Profissional + Categoria/Tipo -> (3) Estúdio Global + Item específico -> (4) Estúdio Global + Categoria/Tipo -> (5) Fallback em `studio_memberships`.
+- **Comissão `0.00%` (100% Estúdio):** Registra `commission_pct_snapshot = 0.00`, `commission_amount = 0.00` e `commission_rule_label` em `sale_items`, sem inserir linhas `PENDING` zeradas em `commissions` (mantendo a fila de repasses limpa).
+- **Imutabilidade Histórica:** Toda venda congela `unit_cost_snapshot`, `total_cost_snapshot`, `fee_percentage_snapshot`, `commission_pct_snapshot` e `commission_rule_label`. Editar ou excluir uma regra em `commission_rules` jamais altera vendas ou repasses anteriores.
 - Ao estornar uma venda (`POST /finance/sales/{id}/refund`):
   - Comissões ainda `PENDING` transitam diretamente para `REVERSED`.
   - Comissões já liquidadas (`PAID`) **permanecem `PAID`** (preservando a conciliação do repasse histórico) e o sistema insere automaticamente uma nova linha `PENDING` com **`commission_amount` negativo** para dedução transparente no próximo repasse do profissional.

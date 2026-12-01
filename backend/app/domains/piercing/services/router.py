@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.enums import StudioRole
+from app.core.enums import PiercingServiceCategory, StudioRole
 from app.core.module_guard import require_module
 from app.core.rbac import TenantContext, require_roles
 from app.domains.piercing.services.schemas import (
@@ -33,12 +33,18 @@ router = APIRouter(
 async def list_services_endpoint(
     q: str | None = Query(default=None, max_length=120),
     anatomical_site: str | None = Query(default=None, max_length=80),
+    service_category: PiercingServiceCategory | None = Query(default=None),
     active_only: bool = Query(default=False),
     tenant: TenantContext = Depends(require_module("piercing")),
     db: AsyncSession = Depends(get_db),
 ) -> list[PiercingServiceResponse]:
     rows = await list_piercing_services(
-        db, tenant, q=q, anatomical_site=anatomical_site, active_only=active_only
+        db,
+        tenant,
+        q=q,
+        anatomical_site=anatomical_site,
+        service_category=service_category,
+        active_only=active_only,
     )
     return [PiercingServiceResponse.model_validate(r) for r in rows]
 

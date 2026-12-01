@@ -9,10 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import (
     CashFlowDirection,
+    CommissionRuleTargetType,
     CommissionStatus,
     FinancialTransactionCategory,
     FinancialTransactionType,
     PaymentMethodCode,
+    PiercingItemType,
+    PiercingServiceCategory,
     SaleItemKind,
     SaleStatus,
 )
@@ -91,9 +94,12 @@ class SaleItemStaffResponse(BaseModel):
 
 
 class SaleItemOwnerResponse(SaleItemStaffResponse):
-    """DTO exclusivo OWNER — inclui `unit_cost_snapshot`."""
+    """DTO exclusivo OWNER — inclui `unit_cost_snapshot` e rastreabilidade de comissão."""
 
     unit_cost_snapshot: Decimal
+    commission_pct_snapshot: Decimal = Decimal("0.00")
+    commission_amount: Decimal = Decimal("0.00")
+    commission_rule_label: str | None = None
 
 
 class SaleStaffResponse(BaseModel):
@@ -157,10 +163,69 @@ class CommissionItemResponse(BaseModel):
     base_amount: Decimal
     commission_pct_snapshot: Decimal
     commission_amount: Decimal
+    commission_rule_label: str | None = None
     status: CommissionStatus
     paid_at: datetime | None
     payout_transaction_id: uuid.UUID | None
     created_at: datetime
+
+
+class CommissionRuleCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    professional_id: uuid.UUID | None = None
+    target_type: CommissionRuleTargetType
+    service_id: uuid.UUID | None = None
+    service_category: PiercingServiceCategory | None = None
+    product_id: uuid.UUID | None = None
+    product_item_type: PiercingItemType | None = None
+    commission_pct: Decimal = Field(..., ge=Decimal("0.00"), le=Decimal("100.00"))
+    is_active: bool = True
+
+
+class CommissionRuleUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    professional_id: uuid.UUID | None = None
+    target_type: CommissionRuleTargetType | None = None
+    service_id: uuid.UUID | None = None
+    service_category: PiercingServiceCategory | None = None
+    product_id: uuid.UUID | None = None
+    product_item_type: PiercingItemType | None = None
+    commission_pct: Decimal | None = Field(
+        default=None, ge=Decimal("0.00"), le=Decimal("100.00")
+    )
+    is_active: bool | None = None
+
+
+class CommissionRuleResponse(BaseModel):
+    id: uuid.UUID
+    studio_id: uuid.UUID
+    name: str
+    professional_id: uuid.UUID | None
+    professional_name: str | None
+    target_type: CommissionRuleTargetType
+    service_id: uuid.UUID | None
+    service_name: str | None
+    service_category: PiercingServiceCategory | None
+    product_id: uuid.UUID | None
+    product_name: str | None
+    product_item_type: PiercingItemType | None
+    target_display_label: str
+    commission_pct: Decimal
+    studio_pct: Decimal
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class CommissionResolvePreviewResponse(BaseModel):
+    professional_id: uuid.UUID
+    professional_name: str
+    item_kind: SaleItemKind
+    commission_pct: Decimal
+    studio_pct: Decimal
+    rule_label: str
+    matched_rule_id: uuid.UUID | None
+    source: str
 
 
 class MyCommissionsSummaryResponse(BaseModel):

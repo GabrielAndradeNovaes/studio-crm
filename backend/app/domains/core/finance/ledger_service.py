@@ -89,6 +89,7 @@ async def _enrich_commissions(
             base_amount=c.base_amount,
             commission_pct_snapshot=c.commission_pct_snapshot,
             commission_amount=c.commission_amount,
+            commission_rule_label=c.commission_rule_label,
             status=c.status,
             paid_at=_ensure_utc(c.paid_at) if c.paid_at else None,
             payout_transaction_id=c.payout_transaction_id,

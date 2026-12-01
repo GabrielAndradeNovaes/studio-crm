@@ -7,17 +7,17 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 ## Documentação Técnica (Documentação Viva)
 
 - **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
-- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **21 tabelas** PostgreSQL, índices parciais, constraints `CHECK`, histórico de migrations Alembic (`0001` a `0005`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE` e snapshots contábeis).
+- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **22 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT`), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0006`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões e snapshots contábeis).
 - **[Deploy em Produção, HTTPS, Backup/R2 e Rollback (`docs/DEPLOY.md`)](docs/DEPLOY.md):** Runbook completo de provisionamento de VPS Ubuntu (UFW), DNS, Caddy HTTPS automático, `.env.prod`, SMTP transacional, agendamento de backup diário (`cron` + Cloudflare R2) e procedimento seguro de atualização/rollback.
-- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 no padrão *Keep a Changelog*.
+- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 e evoluções de produto no padrão *Keep a Changelog*.
 
 ---
 
 ## Stack Tecnológica
 
 - **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
-- **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
-- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `httpx` (23 suítes cobrindo segurança, multi-tenancy, LGPD, Kardex e contabilidade), Docker & Docker Compose.
+- **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), central de regras flexíveis de comissão com simulador em tempo real, componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
+- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `httpx` (28 testes automatizados cobrindo segurança, multi-tenancy, LGPD, Kardex, motor de comissões e contabilidade), Docker & Docker Compose.
 
 ---
 

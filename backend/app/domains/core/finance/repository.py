@@ -7,15 +7,19 @@ from datetime import date
 import sqlalchemy as sa
 
 from app.core.enums import (
+    CommissionRuleTargetType,
     CommissionStatus,
     FinancialTransactionCategory,
     FinancialTransactionType,
+    PiercingItemType,
+    PiercingServiceCategory,
     SaleStatus,
 )
 from app.core.exceptions import NotFoundError
 from app.core.tenancy import BaseTenantRepository
 from app.domains.core.finance.models import (
     Commission,
+    CommissionRule,
     FinancialTransaction,
     Payment,
     Sale,
@@ -198,3 +202,95 @@ class CommissionRepository(BaseTenantRepository[Commission]):
             stmt = stmt.where(Commission.sale_id.in_(sale_ids))
         stmt = stmt.order_by(Commission.created_at.desc()).limit(limit)
         return (await self.session.execute(stmt)).scalars().all()
+
+
+class CommissionRuleRepository(BaseTenantRepository[CommissionRule]):
+    model = CommissionRule
+
+    async def list_filtered(
+        self,
+        *,
+        professional_id: uuid.UUID | None = None,
+        global_only: bool = False,
+        target_type: CommissionRuleTargetType | None = None,
+        active_only: bool = False,
+    ) -> Sequence[CommissionRule]:
+        stmt = self._base_select(include_deleted=False)
+        if global_only:
+            stmt = stmt.where(CommissionRule.professional_id.is_(None))
+        elif professional_id is not None:
+            stmt = stmt.where(CommissionRule.professional_id == professional_id)
+        if target_type is not None:
+            stmt = stmt.where(CommissionRule.target_type == target_type)
+        if active_only:
+            stmt = stmt.where(CommissionRule.is_active.is_(True))
+
+        stmt = stmt.order_by(
+            CommissionRule.is_active.desc(),
+            CommissionRule.professional_id.is_(None).asc(),
+            CommissionRule.name.asc(),
+        )
+        return (await self.session.execute(stmt)).scalars().all()
+
+    async def list_active_for_professionals(
+        self, professional_ids: Sequence[uuid.UUID]
+    ) -> Sequence[CommissionRule]:
+        stmt = self._base_select(include_deleted=False).where(
+            CommissionRule.is_active.is_(True)
+        )
+        if professional_ids:
+            stmt = stmt.where(
+                sa.or_(
+                    CommissionRule.professional_id.is_(None),
+                    CommissionRule.professional_id.in_(professional_ids),
+                )
+            )
+        else:
+            stmt = stmt.where(CommissionRule.professional_id.is_(None))
+        return (await self.session.execute(stmt)).scalars().all()
+
+    async def find_conflicting_active_rule(
+        self,
+        *,
+        professional_id: uuid.UUID | None,
+        target_type: CommissionRuleTargetType,
+        service_id: uuid.UUID | None,
+        service_category: PiercingServiceCategory | None,
+        product_id: uuid.UUID | None,
+        product_item_type: PiercingItemType | None,
+        exclude_rule_id: uuid.UUID | None = None,
+    ) -> CommissionRule | None:
+        stmt = self._base_select(include_deleted=False).where(
+            CommissionRule.is_active.is_(True),
+            CommissionRule.target_type == target_type,
+        )
+        if professional_id is None:
+            stmt = stmt.where(CommissionRule.professional_id.is_(None))
+        else:
+            stmt = stmt.where(CommissionRule.professional_id == professional_id)
+
+        if service_id is None:
+            stmt = stmt.where(CommissionRule.service_id.is_(None))
+        else:
+            stmt = stmt.where(CommissionRule.service_id == service_id)
+
+        if service_category is None:
+            stmt = stmt.where(CommissionRule.service_category.is_(None))
+        else:
+            stmt = stmt.where(CommissionRule.service_category == service_category)
+
+        if product_id is None:
+            stmt = stmt.where(CommissionRule.product_id.is_(None))
+        else:
+            stmt = stmt.where(CommissionRule.product_id == product_id)
+
+        if product_item_type is None:
+            stmt = stmt.where(CommissionRule.product_item_type.is_(None))
+        else:
+            stmt = stmt.where(CommissionRule.product_item_type == product_item_type)
+
+        if exclude_rule_id is not None:
+            stmt = stmt.where(CommissionRule.id != exclude_rule_id)
+
+        stmt = stmt.limit(1)
+        return (await self.session.execute(stmt)).scalar_one_or_none()

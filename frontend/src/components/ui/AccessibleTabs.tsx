@@ -27,8 +27,9 @@ export function AccessibleTabs({
   const baseId = React.useId();
   const tablistRef = React.useRef<HTMLDivElement | null>(null);
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const panelRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
-  // Configura atributos progressivos `focusgroup` e sincroniza scroll da aba ativa
+  // Configura atributos progressivos `focusgroup` e sincroniza scroll da aba ativa apenas no container
   React.useEffect(() => {
     const listEl = tablistRef.current;
     if (listEl) {
@@ -43,10 +44,33 @@ export function AccessibleTabs({
         btn.scrollIntoView({
           block: "nearest",
           inline: "nearest",
-        });
+          container: "nearest",
+        } as ScrollIntoViewOptions);
       }
     }
   }, [activeTabId, tabs]);
+
+  // Suporte a busca na página (Ctrl+F) em painéis inativos via `hidden="until-found"` + `beforematch`
+  React.useEffect(() => {
+    const cleanups: Array<() => void> = [];
+    for (const tab of tabs) {
+      const panel = panelRefs.current[tab.id];
+      if (!panel) continue;
+      if (tab.id === activeTabId) {
+        panel.removeAttribute("hidden");
+      } else {
+        panel.setAttribute("hidden", "until-found");
+      }
+      const onBeforeMatch = () => {
+        onTabChange(tab.id);
+      };
+      panel.addEventListener("beforematch", onBeforeMatch);
+      cleanups.push(() => panel.removeEventListener("beforematch", onBeforeMatch));
+    }
+    return () => {
+      for (const fn of cleanups) fn();
+    };
+  }, [activeTabId, onTabChange, tabs]);
 
   // Fallback `IntersectionObserver` para dicas visuais de borda caso `animation-timeline: scroll()` não exista
   React.useEffect(() => {
@@ -144,9 +168,14 @@ export function AccessibleTabs({
         return (
           <div
             key={tab.id}
+            ref={(el) => {
+              panelRefs.current[tab.id] = el;
+            }}
             role="tabpanel"
             aria-labelledby={domTabId}
-            hidden={!isSelected}
+            {...(!isSelected
+              ? ({ hidden: "until-found" } as unknown as React.HTMLAttributes<HTMLDivElement>)
+              : {})}
           >
             <div className="pt-5">{tab.content}</div>
           </div>
