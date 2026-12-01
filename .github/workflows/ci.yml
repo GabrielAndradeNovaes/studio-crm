@@ -1,4 +1,4 @@
-name: CI — Tests, Migrations & Production Build
+name: CI — Tests, Coverage, Metrics & Production Build
 
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   backend-tests:
-    name: Backend — Alembic Migrations & Pytest
+    name: Backend — Migrations, Pytest Coverage & Code Metrics
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -38,13 +38,27 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/pyproject.toml
 
-      - name: Install backend dependencies
+      - name: Setup Node.js 22 (for unified AST metrics)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend & dev dependencies
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install -e ".[dev]"
+
+      - name: Install frontend dependencies (TypeScript AST analyzer)
+        working-directory: frontend
+        run: npm ci
 
       - name: Validate Alembic migrations from scratch on PostgreSQL 16
         working-directory: backend
@@ -54,12 +68,29 @@ jobs:
           JWT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: alembic upgrade head
 
-      - name: Run full Pytest suite (Phases 1 to 6)
+      - name: Run full Pytest suite with Coverage
         working-directory: backend
         env:
           APP_ENV: test
           AUTO_SEED_SUPERADMIN: "false"
-        run: pytest -v
+        run: >-
+          pytest -v
+          --cov=app
+          --cov-report=term-missing
+          --cov-report=json:coverage.json
+          --cov-report=html:htmlcov
+
+      - name: Upload Backend HTML Coverage Report (7 days retention)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-html
+          path: backend/htmlcov/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Publish Unified Code & Coverage Metrics to Job Summary
+        run: python infra/scripts/collect_metrics.py --github-summary
 
   frontend-build:
     name: Frontend — TypeScript Check & Vite Build

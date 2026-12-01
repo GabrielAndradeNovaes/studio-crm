@@ -20,6 +20,13 @@ venv/
 .mypy_cache/
 htmlcov/
 .coverage
+.coverage.*
+coverage.json
+backend/.coverage
+backend/.coverage.*
+backend/htmlcov/
+backend/coverage.json
+metrics/
 
 # Node / Frontend
 node_modules/

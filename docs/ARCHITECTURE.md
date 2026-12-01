@@ -59,11 +59,12 @@ crm/
 ├── .env.prod.example                # Template comentado e endurecido para VPS de produção
 ├── infra/
 │   ├── caddy/Caddyfile              # Edge HTTPS (Let's Encrypt), CSP, compressão zstd/gzip e proxy /api/*
-│   └── scripts/                     # backup_postgres.sh, restore_postgres.sh, deploy.sh e smoke_test_prod.sh
+│   └── scripts/                     # backup/restore, deploy, smoke_test e coletor unificado collect_metrics.py
 ├── docs/
 │   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC, rotas e topologia)
 │   ├── DATABASE.md                  # Modelagem ER, dicionário das 22 tabelas e regras ACID
-│   └── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
+│   ├── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
+│   └── METRICS.md                   # Radiografia viva de LOC, AST, complexidade Radon e cobertura Pytest-Cov
 ├── backend/
 │   ├── Dockerfile                   # Imagem de desenvolvimento
 │   ├── Dockerfile.prod              # Imagem multi-stage hardened (appuser não-root + Gunicorn/UvicornWorker)
@@ -349,4 +350,4 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 
 ### 8.2 Continuidade de Negócios e CI/CD
 - **Backup & Restore (`infra/scripts/`):** `backup_postgres.sh` gera dumps `-Fc`, valida sumário via `pg_restore --list`, aplica retenção local (`BACKUP_RETENTION_DAYS`) e replica off-site via `rclone` (Cloudflare R2 / S3 / B2). `restore_postgres.sh` executa restauração transacional limpa e valida contagens pós-restore.
-- **GitHub Actions (`.github/workflows/ci.yml`):** A cada `push` ou `pull_request` em `main`, valida todas as migrations do zero em PostgreSQL 16 limpo, executa toda a suíte `pytest -v`, valida `tsc -b && vite build` e compila as imagens de produção (`Dockerfile.prod` + `caddy validate`).
+- **GitHub Actions (`.github/workflows/ci.yml`):** A cada `push` ou `pull_request` em `main`, valida todas as migrations do zero em PostgreSQL 16 limpo, executa toda a suíte `pytest -v --cov=app`, publica o relatório visual `backend-coverage-html` (retenção de 7 dias), consolida o relatório unificado de métricas de código e cobertura no **Job Summary** (`collect_metrics.py --github-summary`), valida `tsc -b && vite build` e compila as imagens de produção (`Dockerfile.prod` + `caddy validate`).

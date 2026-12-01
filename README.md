@@ -9,6 +9,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 - **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
 - **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **22 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT`), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0006`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões e snapshots contábeis).
 - **[Deploy em Produção, HTTPS, Backup/R2 e Rollback (`docs/DEPLOY.md`)](docs/DEPLOY.md):** Runbook completo de provisionamento de VPS Ubuntu (UFW), DNS, Caddy HTTPS automático, `.env.prod`, SMTP transacional, agendamento de backup diário (`cron` + Cloudflare R2) e procedimento seguro de atualização/rollback.
+- **[Métricas de Código, Complexidade & Cobertura (`docs/METRICS.md`)](docs/METRICS.md):** Radiografia completa de LOC/SLOC, inventário AST (classes, funções, componentes React, endpoints FastAPI), complexidade ciclomática (`radon`) e cobertura `pytest-cov` por domínio.
 - **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 e evoluções de produto no padrão *Keep a Changelog*.
 
 ---
@@ -17,7 +18,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 
 - **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
 - **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), central de regras flexíveis de comissão com simulador em tempo real, componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
-- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `httpx` (28 testes automatizados cobrindo segurança, multi-tenancy, LGPD, Kardex, motor de comissões e contabilidade), Docker & Docker Compose.
+- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `pytest-cov` + `radon` + `httpx` (29 testes automatizados cobrindo segurança, multi-tenancy, LGPD, Kardex, motor de comissões, contabilidade e esteira de métricas), Docker & Docker Compose.
 
 ---
 
@@ -92,13 +93,23 @@ npm run dev
 
 ---
 
-## Testes Automatizados e Build de Produção
+## Testes Automatizados, Cobertura e Métricas de Código
 
 ```powershell
-# Suíte completa Pytest (Fases 1 a 5: Auth, Multi-Tenancy, LGPD, Kardex, PDV, DRE, Hardening)
-.\backend\.venv\Scripts\pytest.exe -v backend\tests
+# 1. Suíte completa Pytest com cobertura de linhas no terminal + relatório HTML
+.\backend\.venv\Scripts\pytest.exe -v --cov=app --cov-report=term-missing --cov-report=html:backend/htmlcov backend\tests
 
-# Verificação estrita TypeScript + Build de Produção Vite
+# 2. Coletor unificado de métricas (Backend AST + Radon + Cobertura + Frontend TypeScript AST)
+# Atualiza docs/METRICS.md e gera backend/htmlcov/index.html para inspeção visual no navegador
+.\backend\.venv\Scripts\python.exe infra\scripts\collect_metrics.py --run-coverage --write-doc
+
+# Abrir relatório visual de cobertura linha a linha no navegador (Windows)
+Start-Process .\backend\htmlcov\index.html
+
+# Coleta isolada do Frontend (JSON no stdout)
+npm --prefix frontend run metrics
+
+# 3. Verificação estrita TypeScript + Build de Produção Vite
 npm --prefix frontend run build
 ```
 

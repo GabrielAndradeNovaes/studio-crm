@@ -5,6 +5,22 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.4.0] - 2026-12-01 — Esteira Unificada de Métricas de Código, Complexidade e Cobertura de Testes
+
+### Adicionado
+- **Cobertura de Testes & Complexidade no Backend (`backend/pyproject.toml`):**
+  - Dependências `pytest-cov` e `radon` adicionadas em `[project.optional-dependencies].dev`, com configuração declarativa `[tool.coverage.run]` (`source = ["app"]`) e `[tool.coverage.report]` (`show_missing = true`, `skip_empty = true`).
+  - Proteção no `.gitignore` para artefatos locais de cobertura (`backend/.coverage*`, `backend/htmlcov/`, `backend/coverage.json`, `metrics/`).
+- **Coletor Multiplataforma Unificado (`infra/scripts/collect_metrics.py` + `frontend/scripts/collect_frontend_metrics.mjs`):**
+  - Análise estática em Python (`ast` + `radon`) separando aplicação (`backend/app/`), testes (`backend/tests/`) e migrations (`backend/alembic/versions/`), contabilizando LOC/SLOC/comentários, classes, funções síncronas/assíncronas, testes, endpoints HTTP FastAPI, Complexidade Ciclomática média, Top 5 funções mais complexas, Índice de Manutenibilidade e cobertura por domínio arquitetural.
+  - Analisador AST em Node.js usando o compilador oficial `typescript` (`npm run metrics`) para contabilizar arquivos `.ts`/`.tsx`/`.css`, SLOC, funções/arrow functions, componentes React, `interface`/`type` e páginas operacionais em `src/features/`.
+  - Suporte às flags `--run-coverage`, `--write-doc` (`docs/METRICS.md`), `--github-summary` (`GITHUB_STEP_SUMMARY`) e `--json`.
+- **Observabilidade no CI (`.github/workflows/ci.yml`) & Governança (Regra 2):**
+  - Job `backend-tests` atualizado para executar `pytest --cov=app`, publicar o relatório navegável `backend-coverage-html` como *artifact* (7 dias) e anexar o painel consolidado de métricas e cobertura no **GitHub Actions Job Summary** sem commits automáticos no repositório.
+  - Inclusão de `docs/METRICS.md` na **Regra 2** (`.agent/rules/project-rules.md` e `AGENTS.md`) e suíte automatizada `backend/tests/security/test_metrics_collector.py`.
+
+---
+
 ## [1.3.0] - 2026-12-01 — Motor Flexível de Regras de Comissão por Categoria, Serviço e Produto
 
 ### Adicionado
