@@ -93,3 +93,8 @@ class AuthSessionResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class ChangePasswordResponse(MessageResponse):
+    access_token: str | None = None
+    expires_in: int | None = None

@@ -183,6 +183,19 @@ class CommissionRepository(BaseTenantRepository[Commission]):
         )
         return (await self.session.execute(stmt)).scalars().all()
 
+    async def list_pending_by_professional_for_update(
+        self, professional_id: uuid.UUID
+    ) -> Sequence[Commission]:
+        stmt = (
+            self._base_select()
+            .where(
+                Commission.professional_id == professional_id,
+                Commission.status == CommissionStatus.PENDING,
+            )
+            .with_for_update()
+        )
+        return (await self.session.execute(stmt)).scalars().all()
+
     async def list_filtered(
         self,
         *,

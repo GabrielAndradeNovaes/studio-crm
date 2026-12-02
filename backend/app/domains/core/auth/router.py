@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -9,6 +9,7 @@ from app.core.rbac import AuthenticatedPrincipal, get_current_principal
 from app.domains.core.auth.schemas import (
     AuthSessionResponse,
     ChangePasswordRequest,
+    ChangePasswordResponse,
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
@@ -104,9 +105,12 @@ async def logout_endpoint(
 async def forgot_password_endpoint(
     payload: ForgotPasswordRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    await request_password_reset(db, payload, request=request)
+    await request_password_reset(
+        db, payload, request=request, background_tasks=background_tasks
+    )
     # Resposta constante para impedir enumeração de e-mails cadastrados
     return MessageResponse(
         message="Se o e-mail estiver cadastrado, enviaremos as instruções de redefinição de senha."
@@ -134,19 +138,22 @@ async def reset_password_endpoint(
 
 @router.post(
     "/change-password",
-    response_model=MessageResponse,
+    response_model=ChangePasswordResponse,
+    dependencies=[Depends(rate_limit_auth("change_password"))],
 )
 async def change_password_endpoint(
     payload: ChangePasswordRequest,
     request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
-) -> MessageResponse:
-    await change_authenticated_user_password(
+) -> ChangePasswordResponse:
+    new_token, expires_in = await change_authenticated_user_password(
         db, principal, payload, request=request
     )
-    return MessageResponse(
-        message="Sua senha foi atualizada e outras sessões ativas foram desconectadas."
+    return ChangePasswordResponse(
+        message="Sua senha foi atualizada e outras sessões ativas foram desconectadas.",
+        access_token=new_token,
+        expires_in=expires_in,
     )
 
 

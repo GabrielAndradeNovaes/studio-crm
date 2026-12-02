@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.enums import (
     CashFlowDirection,
@@ -18,6 +18,12 @@ from app.core.enums import (
     PiercingServiceCategory,
     SaleItemKind,
     SaleStatus,
+)
+from app.core.money import (
+    ItemQuantityInt,
+    MoneyAmount,
+    PercentAmount,
+    PositiveMoneyAmount,
 )
 
 
@@ -34,23 +40,44 @@ class SaleItemCheckoutInput(BaseModel):
     service_id: uuid.UUID | None = None
     product_id: uuid.UUID | None = None
     professional_id: uuid.UUID | None = None
-    quantity: int = Field(default=1, gt=0, le=500)
-    unit_price: Decimal | None = Field(default=None, ge=Decimal("0.00"))
-    discount_amount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    quantity: ItemQuantityInt = 1
+    unit_price: MoneyAmount | None = None
+    discount_amount: MoneyAmount = Decimal("0.00")
+
+    @model_validator(mode="after")
+    def validate_exclusive_references(self) -> SaleItemCheckoutInput:
+        if self.item_kind == SaleItemKind.PIERCING_SERVICE:
+            if self.service_id is None or self.product_id is not None:
+                raise ValueError(
+                    "PIERCING_SERVICE exige service_id preenchido e product_id nulo."
+                )
+        elif self.item_kind == SaleItemKind.PIERCING_PRODUCT:
+            if self.product_id is None or self.service_id is not None:
+                raise ValueError(
+                    "PIERCING_PRODUCT exige product_id preenchido e service_id nulo."
+                )
+        elif self.item_kind == SaleItemKind.TATTOO_SESSION:
+            if self.service_id is not None or self.product_id is not None:
+                raise ValueError(
+                    "TATTOO_SESSION exige service_id e product_id nulos."
+                )
+        return self
 
 
 class SalePaymentCheckoutInput(BaseModel):
     method: PaymentMethodCode
-    amount: Decimal = Field(..., gt=Decimal("0.00"))
+    amount: PositiveMoneyAmount
 
 
 class SaleCheckoutRequest(BaseModel):
     client_id: uuid.UUID | None = None
     appointment_id: uuid.UUID | None = None
     professional_id: uuid.UUID | None = None
-    discount_amount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
-    items: list[SaleItemCheckoutInput] = Field(..., min_length=1)
-    payments: list[SalePaymentCheckoutInput] = Field(default_factory=list)
+    discount_amount: MoneyAmount = Decimal("0.00")
+    items: list[SaleItemCheckoutInput] = Field(..., min_length=1, max_length=100)
+    payments: list[SalePaymentCheckoutInput] = Field(
+        default_factory=list, max_length=100
+    )
     sold_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=2000)
 
@@ -178,7 +205,7 @@ class CommissionRuleCreateRequest(BaseModel):
     service_category: PiercingServiceCategory | None = None
     product_id: uuid.UUID | None = None
     product_item_type: PiercingItemType | None = None
-    commission_pct: Decimal = Field(..., ge=Decimal("0.00"), le=Decimal("100.00"))
+    commission_pct: PercentAmount
     is_active: bool = True
 
 
@@ -190,9 +217,7 @@ class CommissionRuleUpdateRequest(BaseModel):
     service_category: PiercingServiceCategory | None = None
     product_id: uuid.UUID | None = None
     product_item_type: PiercingItemType | None = None
-    commission_pct: Decimal | None = Field(
-        default=None, ge=Decimal("0.00"), le=Decimal("100.00")
-    )
+    commission_pct: PercentAmount | None = None
     is_active: bool | None = None
 
 
@@ -237,7 +262,7 @@ class MyCommissionsSummaryResponse(BaseModel):
 
 class CommissionPayoutRequest(BaseModel):
     professional_id: uuid.UUID
-    commission_ids: list[uuid.UUID] = Field(..., min_length=1)
+    commission_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=100)
     payment_method: PaymentMethodCode = PaymentMethodCode.PIX
     notes: str | None = Field(default=None, max_length=255)
 
@@ -261,7 +286,7 @@ ManualCategoryAllowed = Literal[
 class ManualTransactionCreateRequest(BaseModel):
     category: ManualCategoryAllowed
     description: str = Field(..., min_length=2, max_length=255)
-    amount: Decimal = Field(..., gt=Decimal("0.00"))
+    amount: PositiveMoneyAmount
     payment_method: PaymentMethodCode | None = PaymentMethodCode.PIX
     competence_date: date | None = None
     paid_at: datetime | None = None

@@ -7,6 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.enums import AppointmentStatus, DepositStatus, PaymentMethodCode
+from app.core.money import PositiveMoneyAmount
 
 
 def _ensure_tz_utc(dt: datetime) -> datetime:
@@ -55,7 +56,7 @@ class AppointmentUpdateRequest(BaseModel):
 
 
 class AppointmentDepositRequest(BaseModel):
-    amount: Decimal = Field(..., gt=Decimal("0.00"))
+    amount: PositiveMoneyAmount
     payment_method: PaymentMethodCode
     paid_at: datetime | None = None
 

@@ -6,6 +6,7 @@ import { AnamnesisPage } from "@/features/anamnesis/AnamnesisPage";
 import { PublicAnamnesisPage } from "@/features/anamnesis/PublicAnamnesisPage";
 import { AppointmentsPage } from "@/features/appointments/AppointmentsPage";
 import { AuditLogsPage } from "@/features/audit/AuditLogsPage";
+import { AcceptInvitationPage } from "@/features/auth/AcceptInvitationPage";
 import { AccountSecurityPage } from "@/features/auth/AccountSecurityPage";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
@@ -103,6 +104,7 @@ export function App() {
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
               <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
+              <Route path="/aceitar-convite" element={<AcceptInvitationPage />} />
               <Route path="/anamnese/:token" element={<PublicAnamnesisPage />} />
 
             {/* Rotas Operacionais Protegidas */}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from httpx import AsyncClient
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cli import ensure_superadmin
 from app.core.config import Settings, get_settings
 from app.core.enums import StudioRole
+from app.core.mailer import clear_console_outbox, get_console_outbox
 from app.core.security import hash_password, verify_password
 from app.domains.core.users.models import StudioMembership
 
@@ -90,7 +92,8 @@ async def test_multi_studio_user_login_selection_and_context_switch(
     assert res_b.status_code == 201
     studio_b_id = res_b.json()["id"]
 
-    # Login Rafael para convidar Marina por API de equipe (sem precisar informar senha pois Marina já existe!)
+    # Login Rafael para convidar Marina por API de equipe (fluxo seguro de convite explícito ALTO-05)
+    clear_console_outbox()
     rafael_login = await client.post(
         "/api/v1/auth/login",
         json={"email": "rafael@beta.com", "password": "BetaPassword!1"},
@@ -108,7 +111,23 @@ async def test_multi_studio_user_login_selection_and_context_switch(
             "commission_product_pct": "15.00",
         },
     )
-    assert invite_res.status_code == 201
+    assert invite_res.status_code == 202
+    assert invite_res.json()["status"] == "INVITED"
+    assert len(get_console_outbox()) == 1
+    invite_mail = get_console_outbox()[0]
+    inv_line = next(
+        line.strip()
+        for line in invite_mail.text_body.splitlines()
+        if "/aceitar-convite?" in line
+    )
+    inv_token = parse_qs(urlparse(inv_line).query)["token"][0]
+
+    # Marina aceita explicitamente o convite confirmando sua senha atual
+    accept_res = await client.post(
+        f"/api/v1/public/invitations/{inv_token}/accept",
+        json={"current_password": "MultiStudioPassword!1"},
+    )
+    assert accept_res.status_code == 200
 
     # Limpa cookies do cliente de teste antes do login da Marina
     client.cookies.clear()
@@ -126,6 +145,7 @@ async def test_multi_studio_user_login_selection_and_context_switch(
     assert len(login_payload["available_studios"]) == 2
 
     # Marina seleciona Studio Alpha (OWNER)
+    settings = get_settings()
     select_res = await client.post(
         "/api/v1/auth/select-studio",
         json={
@@ -138,6 +158,9 @@ async def test_multi_studio_user_login_selection_and_context_switch(
     assert session_a["current_studio"]["studio_id"] == studio_a_id
     assert session_a["current_studio"]["role"] == "OWNER"
     token_a = session_a["access_token"]
+    select_cookie = select_res.cookies.get(settings.REFRESH_COOKIE_NAME)
+    assert select_cookie is not None
+    client.cookies.set(settings.REFRESH_COOKIE_NAME, select_cookie)
 
     # Marina troca de contexto em tempo real para Studio Beta (PROFESSIONAL)
     switch_res = await client.post(

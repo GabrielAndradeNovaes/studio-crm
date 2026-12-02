@@ -7,7 +7,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 ## Documentação Técnica (Documentação Viva)
 
 - **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
-- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **22 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT`), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0006`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões e snapshots contábeis).
+- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **24 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT`), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0007`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões, convites seguros e snapshots contábeis).
 - **[Deploy em Produção, HTTPS, Backup/R2 e Rollback (`docs/DEPLOY.md`)](docs/DEPLOY.md):** Runbook completo de provisionamento de VPS Ubuntu (UFW), DNS, Caddy HTTPS automático, `.env.prod`, SMTP transacional, agendamento de backup diário (`cron` + Cloudflare R2) e procedimento seguro de atualização/rollback.
 - **[Métricas de Código, Complexidade & Cobertura (`docs/METRICS.md`)](docs/METRICS.md):** Radiografia completa de LOC/SLOC, inventário AST (classes, funções, componentes React, endpoints FastAPI), complexidade ciclomática (`radon`) e cobertura `pytest-cov` por domínio.
 - **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 e evoluções de produto no padrão *Keep a Changelog*.
@@ -18,7 +18,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 
 - **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
 - **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), central de regras flexíveis de comissão com simulador em tempo real, componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
-- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `pytest-cov` + `radon` + `httpx` (29 testes automatizados cobrindo segurança, multi-tenancy, LGPD, Kardex, motor de comissões, contabilidade e esteira de métricas), Docker & Docker Compose.
+- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `pytest-cov` + `radon` + `httpx` (35 testes automatizados cobrindo segurança AppSec, convites anti-enumeração, `session_version`, multi-tenancy, LGPD, Kardex, motor de comissões, contabilidade e esteira de métricas), Docker & Docker Compose.
 
 ---
 
@@ -41,10 +41,12 @@ Copie `.env.example` para `.env` antes de iniciar. Principais grupos de configur
 | `COOKIE_SECURE` | `false` | Define flag `Secure` no cookie `HttpOnly` de Refresh Token (`true` em HTTPS/produção). |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Origens permitidas separadas por vírgula (`*` é bloqueado). |
 | `TRUSTED_PROXY_IPS` | *(vazio)* | IPs/CIDRs de proxies reversos confiáveis (ex.: `10.0.0.0/8,172.16.0.0/12`) autorizados a enviar `X-Forwarded-For` / `X-Real-IP`. |
+| `RATE_LIMIT_BACKEND` | `memory` | Backend de rate limiting (`memory` com pruning/eviction local ou `postgres` em tabela `UNLOGGED` compartilhada entre múltiplos workers). |
+| `ALLOW_PUBLIC_ONBOARDING` | `true` (`false` em prod) | Controla abertura da rota pública `/api/v1/studios/onboarding`. |
 | `MAIL_PROVIDER` | `console` | `console` (loga no terminal em dev/teste) ou `smtp` (envio real com `STARTTLS`). |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | `localhost` / `587` | Parâmetros do servidor SMTP transacional para recuperação de senha. |
-| `FRONTEND_BASE_URL` | `http://localhost:5173` | URL base usada nos links de redefinição de senha (`/redefinir-senha?token=...`). |
-| `AUTO_SEED_SUPERADMIN` | `true` | Quando `true`, garante a criação do SuperAdmin global no startup usando `SUPERADMIN_EMAIL` e `SUPERADMIN_PASSWORD`. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | `localhost` / `587` | Parâmetros do servidor SMTP transacional para recuperação de senha e convites de equipe. |
+| `FRONTEND_BASE_URL` | `http://localhost:5173` | URL base usada nos links `/redefinir-senha?token=...` e `/aceitar-convite?token=...`. |
+| `AUTO_SEED_SUPERADMIN` | `false` | Usado apenas pelo CLI `seed-superadmin --if-configured`; em produção permanece `false`. |
 
 ---
 

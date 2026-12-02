@@ -5,10 +5,14 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.enums import PaymentMethodCode, SUPPORTED_MODULES, SubscriptionStatus
+from app.core.money import MoneyAmount
 from app.core.timezone import validate_timezone_name
+from app.domains.core.auth.schemas import StrongPasswordStr
 
 SLUG_REGEX = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -53,7 +57,7 @@ class StudioOnboardingRequest(BaseModel):
 
     owner_name: str = Field(..., min_length=2, max_length=150)
     owner_email: EmailStr
-    owner_password: str = Field(..., min_length=8, max_length=128)
+    owner_password: StrongPasswordStr
 
     @field_validator("timezone")
     @classmethod
@@ -98,10 +102,16 @@ class PaymentMethodConfigResponse(BaseModel):
     is_active: bool
 
 
+FeePercentageAmount = Annotated[
+    Decimal,
+    Field(ge=Decimal("0.00"), le=Decimal("99.99"), allow_inf_nan=False),
+]
+
+
 class PaymentMethodConfigUpdateRequest(BaseModel):
     label: str | None = Field(default=None, min_length=2, max_length=80)
-    fee_percentage: Decimal | None = Field(default=None, ge=Decimal("0.00"), le=Decimal("99.99"))
-    fixed_fee: Decimal | None = Field(default=None, ge=Decimal("0.00"))
+    fee_percentage: FeePercentageAmount | None = None
+    fixed_fee: MoneyAmount | None = None
     is_active: bool | None = None
 
 
@@ -111,7 +121,9 @@ class SuperadminCreateStudioRequest(BaseModel):
     document: str | None = Field(default=None, max_length=32)
     phone: str | None = Field(default=None, max_length=32)
     plan_tier: str = Field(default="piercing_mvp", max_length=40)
-    enabled_modules: list[str] = Field(default_factory=lambda: ["piercing"])
+    enabled_modules: list[str] = Field(
+        default_factory=lambda: ["piercing"], max_length=20
+    )
     timezone: str = Field(default="America/Sao_Paulo", max_length=64)
     subscription_status: SubscriptionStatus = SubscriptionStatus.TRIAL
     trial_days: int | None = Field(default=14, ge=0, le=365)
@@ -119,7 +131,7 @@ class SuperadminCreateStudioRequest(BaseModel):
 
     owner_name: str = Field(..., min_length=2, max_length=150)
     owner_email: EmailStr
-    owner_password: str | None = Field(default=None, min_length=8, max_length=128)
+    owner_password: StrongPasswordStr | None = None
 
     @field_validator("timezone")
     @classmethod

@@ -55,7 +55,11 @@ export function AnamnesisPage() {
   const [tplConsentText, setTplConsentText] = React.useState("");
 
   const templatesQuery = useQuery({
-    queryKey: ["anamnesis-templates", currentStudio?.studio_id],
+    queryKey: [
+      "anamnesis-templates",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () =>
       apiFetch<AnamnesisTemplateItem[]>("/anamnesis/templates?module=piercing"),
     enabled: Boolean(currentStudio),
@@ -67,16 +71,25 @@ export function AnamnesisPage() {
   );
 
   const recordsQuery = useQuery({
-    queryKey: ["anamnesis-records", currentStudio?.studio_id],
+    queryKey: [
+      "anamnesis-records",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () => apiFetch<AnamnesisRecordSummary[]>("/anamnesis/records"),
     enabled: Boolean(currentStudio),
   });
 
   const recordDetailQuery = useQuery({
-    queryKey: ["anamnesis-record-detail", viewingRecordId],
+    queryKey: [
+      "anamnesis-record-detail",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+      viewingRecordId,
+    ],
     queryFn: () =>
       apiFetch<AnamnesisRecordDetail>(`/anamnesis/records/${viewingRecordId}`),
-    enabled: Boolean(viewingRecordId),
+    enabled: Boolean(currentStudio && viewingRecordId),
   });
 
   const clientsQuery = useQuery({
@@ -281,6 +294,13 @@ export function AnamnesisPage() {
                     {rec.guardian_signed_name && (
                       <div className="font-medium text-amber-800">
                         Resp.: {rec.guardian_signed_name}
+                      </div>
+                    )}
+                    {rec.requires_new_guardian_consent && (
+                      <div className="mt-1">
+                        <Badge tone="danger">
+                          Requer novo termo do responsável
+                        </Badge>
                       </div>
                     )}
                   </td>

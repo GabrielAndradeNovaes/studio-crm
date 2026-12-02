@@ -78,3 +78,21 @@ class PasswordResetToken(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
+
+
+class RateLimitHit(UUIDPrimaryKeyMixin, Base):
+    """
+    Registro efêmero para rate limiting compartilhado entre múltiplos workers
+    quando `RATE_LIMIT_BACKEND=postgres` (tabela UNLOGGED no PostgreSQL).
+    """
+
+    __tablename__ = "rate_limit_hits"
+    __table_args__ = (
+        Index("ix_rate_limit_hits_bucket_hit_at", "bucket_key", "hit_at"),
+        Index("ix_rate_limit_hits_hit_at", "hit_at"),
+    )
+
+    bucket_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    hit_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )

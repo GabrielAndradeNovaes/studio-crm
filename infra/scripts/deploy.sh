@@ -12,6 +12,23 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Validação rápida sem `source` de que chaves críticas existem no arquivo .env
+read_env_var() {
+  local var_name="$1"
+  local raw_line
+  raw_line="$(grep -E "^[[:space:]]*${var_name}=" "$ENV_FILE" | tail -n 1 || true)"
+  local val="${raw_line#*=}"
+  val="${val%$'\r'}"
+  printf '%s' "$val"
+}
+
+for required_key in APP_DOMAIN POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY CORS_ORIGINS FRONTEND_BASE_URL; do
+  if [[ -z "$(read_env_var "$required_key")" ]]; then
+    echo "[deploy] Erro: variável obrigatória '${required_key}' não definida em '$ENV_FILE'." >&2
+    exit 1
+  fi
+done
+
 chmod +x infra/scripts/*.sh
 
 if docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" ps --status running --services 2>/dev/null | grep -qx "db"; then

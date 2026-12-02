@@ -18,7 +18,7 @@ import {
   type ColorSchemePreference,
   useTheme,
 } from "@/features/theme/ThemeContext";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, setAccessToken } from "@/lib/api";
 
 export function AccountSecurityPage() {
   const { user, currentStudio } = useAuth();
@@ -49,13 +49,19 @@ export function AccountSecurityPage() {
     setErrorNotice(null);
     setIsSubmitting(true);
     try {
-      const res = await apiFetch<{ message: string }>("/auth/change-password", {
+      const res = await apiFetch<{
+        message: string;
+        access_token?: string | null;
+      }>("/auth/change-password", {
         method: "POST",
         body: JSON.stringify({
           current_password: currentPassword,
           new_password: newPassword,
         }),
       });
+      if (res.access_token) {
+        setAccessToken(res.access_token);
+      }
       setCurrentPassword("");
       setNewPassword("");
       setIsNewPwInvalid(false);

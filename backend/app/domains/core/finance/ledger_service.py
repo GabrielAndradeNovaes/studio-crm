@@ -142,32 +142,40 @@ async def get_my_commissions_summary(
         date_from=date_from,
         date_to=date_to,
     )
-    pending_total = money(
-        sum(
-            (it.commission_amount for it in items if it.status == CommissionStatus.PENDING),
-            ZERO,
-        )
+
+    sum_stmt = sa.select(
+        Commission.status,
+        sa.func.coalesce(sa.func.sum(Commission.commission_amount), 0),
+    ).where(
+        Commission.studio_id == tenant.studio_id,
+        Commission.professional_id == tenant.user_id,
     )
-    paid_total = money(
-        sum(
-            (it.commission_amount for it in items if it.status == CommissionStatus.PAID),
-            ZERO,
-        )
-    )
-    reversed_total = money(
-        sum(
-            (
-                it.commission_amount
-                for it in items
-                if it.status == CommissionStatus.REVERSED
+    if date_from is not None or date_to is not None:
+        sum_stmt = sum_stmt.join(
+            Sale,
+            sa.and_(
+                Sale.id == Commission.sale_id,
+                Sale.studio_id == tenant.studio_id,
             ),
-            ZERO,
         )
-    )
+        if date_from is not None:
+            sum_stmt = sum_stmt.where(Sale.competence_date >= date_from)
+        if date_to is not None:
+            sum_stmt = sum_stmt.where(Sale.competence_date <= date_to)
+    sum_stmt = sum_stmt.group_by(Commission.status)
+
+    totals_by_status: dict[CommissionStatus, Decimal] = {
+        CommissionStatus.PENDING: ZERO,
+        CommissionStatus.PAID: ZERO,
+        CommissionStatus.REVERSED: ZERO,
+    }
+    for st, total_val in (await session.execute(sum_stmt)).all():
+        totals_by_status[st] = money(total_val)
+
     return MyCommissionsSummaryResponse(
-        pending_total=pending_total,
-        paid_total=paid_total,
-        reversed_total=reversed_total,
+        pending_total=totals_by_status[CommissionStatus.PENDING],
+        paid_total=totals_by_status[CommissionStatus.PAID],
+        reversed_total=totals_by_status[CommissionStatus.REVERSED],
         items=items,
     )
 
@@ -181,6 +189,11 @@ async def payout_professional_commissions(
 ) -> CommissionPayoutResponse:
     unique_ids = list(dict.fromkeys(payload.commission_ids))
     comm_repo = CommissionRepository(session, tenant.studio_id)
+    all_pending_for_prof = list(
+        await comm_repo.list_pending_by_professional_for_update(
+            payload.professional_id
+        )
+    )
     locked_comms = list(await comm_repo.list_by_ids_for_update(unique_ids))
 
     if len(locked_comms) != len(unique_ids):
@@ -200,6 +213,21 @@ async def payout_professional_commissions(
                 detail="Apenas comissões com status PENDING podem ser incluídas no repasse.",
                 code="COMMISSION_NOT_PENDING",
             )
+
+    selected_id_set = set(unique_ids)
+    missing_negative_ids = [
+        c.id
+        for c in all_pending_for_prof
+        if c.commission_amount < ZERO and c.id not in selected_id_set
+    ]
+    if missing_negative_ids:
+        raise DomainValidationError(
+            detail=(
+                "Existem ajustes compensatórios negativos pendentes para este profissional "
+                "que devem ser obrigatoriamente incluídos no repasse."
+            ),
+            code="NEGATIVE_COMMISSIONS_MUST_BE_INCLUDED",
+        )
 
     total_payout = money(sum((c.commission_amount for c in locked_comms), ZERO))
     if total_payout <= ZERO:
@@ -405,10 +433,26 @@ async def reverse_financial_transaction(
             detail="Este lançamento financeiro já foi estornado anteriormente.",
             code="TRANSACTION_ALREADY_REVERSED",
         )
-    if orig.reference_sale_id is not None:
+    if (
+        orig.reference_sale_id is not None
+        or orig.reference_appointment_id is not None
+        or orig.category
+        in {
+            FinancialTransactionCategory.SALE_PAYMENT,
+            FinancialTransactionCategory.APPOINTMENT_DEPOSIT,
+        }
+    ):
         raise DomainValidationError(
-            detail="Pagamentos de venda devem ser estornados pelo endpoint de estorno de venda (/sales/{id}/refund).",
-            code="USE_SALE_REFUND_ENDPOINT",
+            detail=(
+                "Pagamentos de venda ou sinais de agendamento devem ser estornados "
+                "pelos endpoints dedicados (/finance/sales/{id}/refund ou /appointments/{id}/deposit/refund)."
+            ),
+            code="USE_DEDICATED_REFUND_ENDPOINT",
+        )
+    if orig.category == FinancialTransactionCategory.COMMISSION_PAYOUT:
+        raise DomainValidationError(
+            detail="Lançamentos de repasse de comissão não podem ser estornados manualmente no livro-caixa.",
+            code="CANNOT_REVERSE_SYSTEM_TRANSACTION",
         )
 
     now = utcnow()
@@ -486,14 +530,40 @@ async def get_daily_operational_register(
         )
     ]
 
-    tx_repo = FinancialTransactionRepository(session, tenant.studio_id)
-    day_txs = list(
-        await tx_repo.list_filtered(
-            date_from=effective_date,
-            date_to=effective_date,
-            limit=500,
-        )
+    completed_count = int(
+        (
+            await session.execute(
+                sa.select(sa.func.count(Sale.id)).where(
+                    Sale.studio_id == tenant.studio_id,
+                    Sale.competence_date == effective_date,
+                    Sale.status == SaleStatus.COMPLETED,
+                )
+            )
+        ).scalar_one()
     )
+
+    cat_agg_rows = (
+        await session.execute(
+            sa.select(
+                FinancialTransaction.category,
+                sa.func.count(FinancialTransaction.id),
+                sa.func.coalesce(sa.func.sum(FinancialTransaction.gross_amount), 0),
+                sa.func.coalesce(sa.func.sum(FinancialTransaction.net_amount), 0),
+            )
+            .where(
+                FinancialTransaction.studio_id == tenant.studio_id,
+                FinancialTransaction.competence_date == effective_date,
+                FinancialTransaction.category.in_(
+                    [
+                        FinancialTransactionCategory.SALE_PAYMENT,
+                        FinancialTransactionCategory.APPOINTMENT_DEPOSIT,
+                        FinancialTransactionCategory.REFUND_OUTFLOW,
+                    ]
+                ),
+            )
+            .group_by(FinancialTransaction.category)
+        )
+    ).all()
 
     sales_checkout_gross = ZERO
     deposits_received_gross = ZERO
@@ -501,45 +571,54 @@ async def get_daily_operational_register(
     refunds_outflow_total = ZERO
     net_operational_cash = ZERO
 
-    by_pm: dict[PaymentMethodCode, dict[str, Decimal | int]] = defaultdict(
-        lambda: {"gross": ZERO, "fee": ZERO, "net": ZERO, "count": 0}
-    )
+    for cat, cnt, sum_gross, sum_net in cat_agg_rows:
+        if cat == FinancialTransactionCategory.SALE_PAYMENT:
+            sales_checkout_gross = money(sum_gross)
+            net_operational_cash = money(net_operational_cash + money(sum_net))
+        elif cat == FinancialTransactionCategory.APPOINTMENT_DEPOSIT:
+            deposits_received_gross = money(sum_gross)
+            deposits_received_count = int(cnt)
+            net_operational_cash = money(net_operational_cash + money(sum_net))
+        elif cat == FinancialTransactionCategory.REFUND_OUTFLOW:
+            refunds_outflow_total = money(sum_net)
+            net_operational_cash = money(net_operational_cash - money(sum_net))
 
-    for tx in day_txs:
-        if tx.category == FinancialTransactionCategory.SALE_PAYMENT:
-            sales_checkout_gross = money(sales_checkout_gross + tx.gross_amount)
-            net_operational_cash = money(net_operational_cash + tx.net_amount)
-            if tx.payment_method:
-                b = by_pm[tx.payment_method]
-                b["gross"] = money(Decimal(b["gross"]) + tx.gross_amount)
-                b["fee"] = money(Decimal(b["fee"]) + tx.fee_amount)
-                b["net"] = money(Decimal(b["net"]) + tx.net_amount)
-                b["count"] = int(b["count"]) + 1
-        elif tx.category == FinancialTransactionCategory.APPOINTMENT_DEPOSIT:
-            deposits_received_gross = money(deposits_received_gross + tx.gross_amount)
-            deposits_received_count += 1
-            net_operational_cash = money(net_operational_cash + tx.net_amount)
-            if tx.payment_method:
-                b = by_pm[tx.payment_method]
-                b["gross"] = money(Decimal(b["gross"]) + tx.gross_amount)
-                b["fee"] = money(Decimal(b["fee"]) + tx.fee_amount)
-                b["net"] = money(Decimal(b["net"]) + tx.net_amount)
-                b["count"] = int(b["count"]) + 1
-        elif tx.category == FinancialTransactionCategory.REFUND_OUTFLOW:
-            refunds_outflow_total = money(refunds_outflow_total + tx.net_amount)
-            net_operational_cash = money(net_operational_cash - tx.net_amount)
-
-    completed_count = sum(1 for s in day_sales if s.status == SaleStatus.COMPLETED)
+    pm_agg_rows = (
+        await session.execute(
+            sa.select(
+                FinancialTransaction.payment_method,
+                sa.func.count(FinancialTransaction.id),
+                sa.func.coalesce(sa.func.sum(FinancialTransaction.gross_amount), 0),
+                sa.func.coalesce(sa.func.sum(FinancialTransaction.fee_amount), 0),
+                sa.func.coalesce(sa.func.sum(FinancialTransaction.net_amount), 0),
+            )
+            .where(
+                FinancialTransaction.studio_id == tenant.studio_id,
+                FinancialTransaction.competence_date == effective_date,
+                FinancialTransaction.category.in_(
+                    [
+                        FinancialTransactionCategory.SALE_PAYMENT,
+                        FinancialTransactionCategory.APPOINTMENT_DEPOSIT,
+                    ]
+                ),
+                FinancialTransaction.payment_method.is_not(None),
+            )
+            .group_by(FinancialTransaction.payment_method)
+        )
+    ).all()
 
     pm_breakdown = [
         PaymentMethodBreakdownItem(
-            method=m,
-            gross_amount=Decimal(vals["gross"]),
-            fee_amount=Decimal(vals["fee"]),
-            net_amount=Decimal(vals["net"]),
-            count=int(vals["count"]),
+            method=pm_code,
+            gross_amount=money(sum_gross),
+            fee_amount=money(sum_fee),
+            net_amount=money(sum_net),
+            count=int(cnt),
         )
-        for m, vals in sorted(by_pm.items(), key=lambda kv: kv[0].value)
+        for pm_code, cnt, sum_gross, sum_fee, sum_net in sorted(
+            pm_agg_rows, key=lambda row: row[0].value
+        )
+        if pm_code is not None
     ]
 
     return DailyRegisterResponse(

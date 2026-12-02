@@ -5,6 +5,27 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.5.0] - 2026-12-02 — Fase 6.5: Remediação Completa da Auditoria AppSec & Integridade Financeira
+
+### Segurança & Integridade
+- **Integridade Financeira, Contábil e Limites Numéricos (`ALTO-01`, `ALTO-03`, `MÉDIO-02`, `MÉDIO-03`, `MÉDIO-04`):**
+  - Bloqueio explícito de estorno manual no livro-caixa (`/finance/transactions/{id}/reverse`) para lançamentos de sistema (`SALE_PAYMENT`, `APPOINTMENT_DEPOSIT`, `COMMISSION_PAYOUT`) exigindo os endpoints dedicados de estorno, e proteção contra estorno órfão em `refund_appointment_deposit` (`409 DEPOSIT_ALREADY_REVERSED`).
+  - Validação Pydantic, regra de serviço e `CheckConstraint` (`ck_sale_items_kind_target_exclusive`) garantindo exclusividade mútua de `service_id` e `product_id` em `sale_items`.
+  - Bloqueio de *soft delete* de agendamentos com sinal pago pendente (`409 CANNOT_DELETE_APPOINTMENT_WITH_PAID_DEPOSIT`) ou concluídos/vinculados a venda ativa (`409 CANNOT_DELETE_COMPLETED_APPOINTMENT`).
+  - Totais de `get_my_commissions_summary` e `get_daily_operational_register` migrados para agregações SQL `SUM`/`COUNT`/`GROUP BY` sem truncamento de paginação; rateio de taxas de adquirência em `pos_service.py` com ajuste do centavo residual no último item positivo; e obrigatoriedade de inclusão de todas as comissões compensatórias negativas pendentes no repasse (`NEGATIVE_COMMISSIONS_MUST_BE_INCLUDED`, com seleção automática travada em `CommissionsPage.tsx`).
+  - Módulo `app/core/money.py` introduzindo `MoneyAmount`, `PositiveMoneyAmount` (`<= 99_999_999.99`, `allow_inf_nan=False`), `PercentAmount`, tetos de estoque/quantidade e `max_length=100` em listas de entrada.
+- **Autenticação, Sessão, Cache Frontend e Convites de Equipe (`ALTO-02`, `ALTO-04`, `ALTO-05`, `MÉDIO-01`, `MÉDIO-07`, `INFO-01`):**
+  - Coluna `users.session_version` validada via claim `"sv"` em todo JWT de acesso, revogando instantaneamente tokens emitidos antes de `reset-password` ou `change-password`.
+  - Rotação sob lock transacional (`SELECT ... FOR UPDATE`) em `/auth/refresh` e `/auth/switch-studio` (exigindo cookie válido da mesma `family_id`), validação CSRF de `Origin`/`Referer` em `/auth/refresh` e `/auth/logout`, header `X-Requested-With: StudioFlow`, hashing/verificação Argon2id assíncronos (`asyncio.to_thread`) e envio de e-mails em `BackgroundTasks` tolerante a falhas SMTP.
+  - Expurgo completo `queryClient.clear()` em login, logout e troca de estúdio (`AuthContext.tsx`) e escopo `(studio_id, role)` nas `queryKey`s sensíveis.
+  - Nova tabela `studio_invitations` e fluxo de aceite explícito (`GET/DELETE /api/v1/team/invitations`, `GET/POST /api/v1/public/invitations/{token}` e página `/aceitar-convite`), eliminando enumeração e vinculação não consensual de contas existentes (`ALLOW_PUBLIC_ONBOARDING=false` no `.env.prod.example`).
+- **LGPD de Menores, Concorrência de Agenda e Hardening de Produção (`ALTO-06`, `MÉDIO-05`, `MÉDIO-06`, `BAIXO-01`, `BAIXO-02`):**
+  - Checagem obrigatória de responsável legal e propriedade de agenda em `create_piercing_procedure`, colunas `client_birth_date_snapshot` e `is_minor_snapshot` em `anamnesis_records` com flag `requires_new_guardian_consent`, validação estrita de prefixo em `signature_payload`, limites de 32 KB / 2.000 caracteres / campos declarados em `answers` e `pg_advisory_xact_lock` na agenda PostgreSQL.
+  - `request_body { max_size 1MB }` no `Caddyfile`, rate limiter com pruning/eviction (`MAX_TRACKED_KEYS = 10_000`) + backend `postgres` em tabela `UNLOGGED` (`rate_limit_hits`), ocultação de `/docs`/`/redoc`/`/openapi.json` em `production`, trava anti-promoção acidental em `ensure_superadmin`, separação `requirements.txt` vs `requirements-dev.txt`, `cap_drop`/`no-new-privileges`/`mem_limit` no `docker-compose.prod.yml` e eliminação de `source` + recriação limpa do schema `public` nos scripts de backup/restore/deploy.
+  - Adicionada suíte `backend/tests/security/test_phase65_appsec_remediation.py` (elevando o total para 35 testes automatizados).
+
+---
+
 ## [1.4.0] - 2026-12-01 — Esteira Unificada de Métricas de Código, Complexidade e Cobertura de Testes
 
 ### Adicionado

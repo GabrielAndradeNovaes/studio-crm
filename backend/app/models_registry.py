@@ -8,7 +8,11 @@ from app.domains.core.anamnesis.models import (
     AnamnesisTemplate,
 )
 from app.domains.core.appointments.models import Appointment
-from app.domains.core.auth.models import PasswordResetToken, RefreshToken
+from app.domains.core.auth.models import (
+    PasswordResetToken,
+    RateLimitHit,
+    RefreshToken,
+)
 from app.domains.core.clients.models import Client
 from app.domains.core.finance.models import (
     Commission,
@@ -19,7 +23,7 @@ from app.domains.core.finance.models import (
     SaleItem,
 )
 from app.domains.core.studios.models import PaymentMethodConfig, Studio
-from app.domains.core.users.models import StudioMembership, User
+from app.domains.core.users.models import StudioInvitation, StudioMembership, User
 from app.domains.piercing.inventory.models import InventoryMovement, PiercingProduct
 from app.domains.piercing.procedures.models import PiercingProcedure
 from app.domains.piercing.services.models import PiercingService
@@ -30,8 +34,10 @@ __all__ = [
     "PaymentMethodConfig",
     "User",
     "StudioMembership",
+    "StudioInvitation",
     "RefreshToken",
     "PasswordResetToken",
+    "RateLimitHit",
     "AuditLog",
     "Client",
     "Appointment",

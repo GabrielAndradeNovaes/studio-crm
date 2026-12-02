@@ -11,28 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.models_registry  # noqa: F401
 from app.api.v1.router import api_v1_router
-from app.cli import ensure_superadmin
 from app.core.config import get_settings
-from app.core.database import AsyncSessionLocal, get_db
+from app.core.database import get_db
 from app.core.exceptions import register_exception_handlers
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    settings = get_settings()
-    if (
-        settings.AUTO_SEED_SUPERADMIN
-        and settings.SUPERADMIN_EMAIL
-        and settings.SUPERADMIN_PASSWORD
-        and settings.APP_ENV != "test"
-    ):
-        async with AsyncSessionLocal() as session:
-            await ensure_superadmin(
-                session,
-                email=settings.SUPERADMIN_EMAIL,
-                password=settings.SUPERADMIN_PASSWORD,
-                name=settings.SUPERADMIN_NAME,
-            )
     yield
 
 
@@ -44,10 +29,14 @@ def create_app() -> FastAPI:
             "CORS_ORIGINS não pode conter '*' quando allow_credentials=True."
         )
 
+    is_prod = settings.APP_ENV == "production"
     app = FastAPI(
         title=settings.APP_NAME,
         version="1.0.0",
         lifespan=lifespan,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
     )
 
     app.add_middleware(
@@ -55,7 +44,12 @@ def create_app() -> FastAPI:
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Accept"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "X-Requested-With",
+        ],
     )
 
     @app.middleware("http")
@@ -67,7 +61,7 @@ def create_app() -> FastAPI:
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         )
-        if settings.APP_ENV == "production":
+        if is_prod:
             response.headers["Strict-Transport-Security"] = (
                 "max-age=63072000; includeSubDomains; preload"
             )

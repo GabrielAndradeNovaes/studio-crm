@@ -107,9 +107,13 @@ Edite `/opt/studio-crm/.env.prod` (`nano .env.prod`) conferindo os blocos críti
      - Cadastre e verifique o domínio `seudominio.com.br` (DKIM/SPF) no Resend.
      - Configure: `MAIL_PROVIDER=smtp`, `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_USER=resend`, `SMTP_PASSWORD=re_...`, `SMTP_FROM=nao-responda@seudominio.com.br`, `SMTP_USE_TLS=true`.
    - **Brevo / Amazon SES:** basta apontar `SMTP_HOST` (`smtp-relay.brevo.com` ou `email-smtp.sa-east-1.amazonaws.com`), `SMTP_PORT=587` e as credenciais SMTP correspondentes.
-3. **Primeiro `SuperAdmin`:**
-   - Preencha `AUTO_SEED_SUPERADMIN=true`, `SUPERADMIN_EMAIL=admin@seudominio.com.br` e uma `SUPERADMIN_PASSWORD` forte (mínimo 16 caracteres).
-   - Após o primeiro login em `https://app.seudominio.com.br/login`, você pode alterar `AUTO_SEED_SUPERADMIN=false` e remover `SUPERADMIN_PASSWORD` do `.env.prod`.
+3. **Primeiro `SuperAdmin` e Governança Comercial:**
+   - Em produção (`.env.prod.example`), `ALLOW_PUBLIC_ONBOARDING=false`, `AUTO_SEED_SUPERADMIN=false` e `RATE_LIMIT_BACKEND=postgres` vêm ativados por padrão (Swagger `/docs` e `/openapi.json` também ficam desabilitados automaticamente em `APP_ENV=production`).
+   - Após subir os containers na seção 4, crie o `SuperAdmin` inicial de forma explícita via CLI (o comando recusa promover contas comuns existentes para evitar escalação acidental):
+     ```bash
+     docker compose -f docker-compose.prod.yml --env-file .env.prod exec backend \
+       python -m app.cli seed-superadmin --email admin@seudominio.com.br --password "SuaSenhaSuperForte2026!"
+     ```
 
 ---
 

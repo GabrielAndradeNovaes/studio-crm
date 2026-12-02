@@ -1,6 +1,6 @@
 # Banco de Dados & Integridade Contábil — Studio Flow SaaS
 
-Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **22 tabelas** do schema após a migration `20261201_0006`.
+Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **24 tabelas** do schema após a migration `20261202_0007`.
 
 ---
 
@@ -54,6 +54,13 @@ erDiagram
     USERS |o--o{ COMMISSION_RULES : "personaliza profissional"
     PIERCING_SERVICES |o--o{ COMMISSION_RULES : "alvo servico"
     PIERCING_PRODUCTS |o--o{ COMMISSION_RULES : "alvo produto"
+    STUDIOS ||--o{ STUDIO_INVITATIONS : "convida membros"
+    USERS |o--o{ STUDIO_INVITATIONS : "emite convite"
+    RATE_LIMIT_HITS {
+        uuid id PK
+        varchar bucket_key
+        timestamptz hit_at
+    }
 ```
 
 ---
@@ -63,13 +70,14 @@ erDiagram
 | Classificação | Tabelas | Regra de Integridade |
 | :--- | :--- | :--- |
 | **Mutáveis com Soft Delete (`deleted_at`)** | `users`, `clients`, `piercing_services`, `piercing_products`, `appointments`, `commission_rules` | Exclusão física proibida na operação; `deleted_at` preserva FKs históricas em vendas, anamneses e Kardex. |
-| **Configuração / Estado Operacional** | `studios`, `studio_memberships`, `payment_method_configs`, `anamnesis_templates`, `anamnesis_public_links`, `piercing_procedures`, `refresh_tokens`, `password_reset_tokens` | Atualizam flags controladas (`is_active`, `used_at`, `revoked_at`, `downsize_completed_at`). Templates criam nova linha `version + 1` ao editar. |
+| **Configuração / Estado Operacional** | `studios`, `studio_memberships`, `studio_invitations`, `payment_method_configs`, `anamnesis_templates`, `anamnesis_public_links`, `piercing_procedures`, `refresh_tokens`, `password_reset_tokens` | Atualizam flags controladas (`is_active`, `used_at`, `accepted_at`, `revoked_at`, `session_version`, `downsize_completed_at`). Templates criam nova linha `version + 1` ao editar. |
+| **Infraestrutura Efêmera (`UNLOGGED`)** | `rate_limit_hits` | Tabela `UNLOGGED` no PostgreSQL usada pelo rate limiter compartilhado entre workers (`RATE_LIMIT_BACKEND=postgres`) com limpeza periódica automática. |
 | **Transacionais com Transição Controlada** | `sales`, `commissions` | Sem `DELETE`; `sales.status` transita apenas `COMPLETED -> REFUNDED`; `commissions.status` transita `PENDING -> PAID` ou `PENDING -> REVERSED` (comissões `PAID` nunca são apagadas; estornos inserem novo registro compensatório negativo). |
 | **Estritamente Imutáveis / Append-Only** | `anamnesis_records`, `inventory_movements`, `payments`, `financial_transactions`, `audit_logs` | **Zero `UPDATE` de valores e zero `DELETE`**. Correções contábeis ou de estoque ocorrem exclusivamente via novos registros (`REVERSAL` / `RETURN_REFUND` / `ADJUSTMENT`). |
 
 ---
 
-## 3. Dicionário Completo das Tabelas (22 Tabelas)
+## 3. Dicionário Completo das Tabelas (24 Tabelas)
 
 > Convenções globais: todas as chaves primárias (`id`) são `UUID` geradas na aplicação; todos os carimbos temporais usam `TIMESTAMPTZ` em UTC; todos os valores monetários usam `NUMERIC(12,2)` mapeado para `Decimal` (`ROUND_HALF_UP`).
 
@@ -78,7 +86,7 @@ erDiagram
 - **Índices:** `ix_studios_slug` (`UNIQUE` em `slug`).
 
 ### 3.2 `users` (Identidade Global Multi-Estúdio)
-- **Colunas:** `id` (UUID PK), `name` (VARCHAR 150), `email` (VARCHAR 255 NOT NULL), `password_hash` (VARCHAR 255 Argon2id), `is_superadmin` (BOOLEAN), `is_active` (BOOLEAN), `last_login_at` (TIMESTAMPTZ NULL), `created_at`, `updated_at`, `deleted_at` (TIMESTAMPTZ NULL).
+- **Colunas:** `id` (UUID PK), `name` (VARCHAR 150), `email` (VARCHAR 255 NOT NULL), `password_hash` (VARCHAR 255 Argon2id), `is_superadmin` (BOOLEAN), `is_active` (BOOLEAN), `session_version` (INTEGER NOT NULL DEFAULT `1` — revogação imediata de JWTs `sv`), `last_login_at` (TIMESTAMPTZ NULL), `created_at`, `updated_at`, `deleted_at` (TIMESTAMPTZ NULL).
 - **Índices:** `ix_users_email` (`UNIQUE` em `email`).
 
 ### 3.3 `studio_memberships` (Vínculo RBAC + Comissões por Estúdio)
@@ -131,7 +139,7 @@ erDiagram
 - **Constraints & Índices:** `uq_anamnesis_templates_studio_module_version` (`UNIQUE(studio_id, module, version)`), `ix_anamnesis_templates_studio_mod_active` (`(studio_id, module, is_active)`).
 
 ### 3.14 `anamnesis_records` (Fichas Clínicas Assinadas — Imutáveis)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` RESTRICT), `appointment_id` (FK `appointments.id` SET NULL), `template_id` (FK `anamnesis_templates.id` RESTRICT), `template_version` (INTEGER), `module` (VARCHAR 30), `answers` (JSONB), `guardian_signed_name` (VARCHAR 160 NULL), `consent_accepted` (BOOLEAN), `consent_accepted_at` (TIMESTAMPTZ NULL), `consent_ip` (VARCHAR 64 NULL), `consent_user_agent` (VARCHAR 512 NULL), `signature_payload` (TEXT NULL), `created_by`, `updated_by`, `created_at`, `updated_at`.
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` RESTRICT), `appointment_id` (FK `appointments.id` SET NULL), `template_id` (FK `anamnesis_templates.id` RESTRICT), `template_version` (INTEGER), `module` (VARCHAR 30), `answers` (JSONB — limitado a 32 KB e 2.000 chars por texto), `guardian_signed_name` (VARCHAR 160 NULL), `client_birth_date_snapshot` (DATE NULL), `is_minor_snapshot` (BOOLEAN NOT NULL DEFAULT `false`), `consent_accepted` (BOOLEAN), `consent_accepted_at` (TIMESTAMPTZ NULL), `consent_ip` (VARCHAR 64 NULL), `consent_user_agent` (VARCHAR 512 NULL), `signature_payload` (TEXT NULL), `created_by`, `updated_by`, `created_at`, `updated_at`.
 - **Índices Compostos:** `ix_anamnesis_records_studio_client`, `ix_anamnesis_records_studio_appt`.
 
 ### 3.15 `anamnesis_public_links` (Tokens Temporários de Autoatendimento)
@@ -147,7 +155,7 @@ erDiagram
 
 ### 3.18 `sale_items` (Linhas de Itens Vendidos)
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `sale_id` (FK `sales.id` CASCADE), `item_kind` (VARCHAR 30: `PIERCING_SERVICE|PIERCING_PRODUCT|TATTOO_SESSION`), `service_id` (FK `piercing_services.id` SET NULL), `product_id` (FK `piercing_products.id` SET NULL), `professional_id` (FK `users.id` SET NULL), `description_snapshot` (VARCHAR 180), `quantity` (INTEGER), `unit_price` (`NUMERIC(12,2)`), `unit_cost_snapshot` (`NUMERIC(12,2)` — confidencial `OWNER`), `discount_amount` (`NUMERIC(12,2)`), `total_item_amount` (`NUMERIC(12,2)`), `commission_pct_snapshot` (`NUMERIC(5,2)`, padrão `0.00`), `commission_amount` (`NUMERIC(12,2)`, padrão `0.00`), `commission_rule_label` (VARCHAR 160 NULL — rótulo congelado da regra aplicada), `created_at`.
-- **Constraints `CHECK` & Índices:** `quantity > 0`, `unit_price >= 0`, `unit_cost_snapshot >= 0`, `discount_amount >= 0`, `total_item_amount >= 0`; `ix_sale_items_studio_sale` (`(studio_id, sale_id)`), `ix_sale_items_professional_id`.
+- **Constraints `CHECK` & Índices:** `quantity > 0`, `unit_price >= 0`, `unit_cost_snapshot >= 0`, `discount_amount >= 0`, `total_item_amount >= 0`, `ck_sale_items_kind_target_exclusive` (exclusividade mútua entre `item_kind`, `service_id` e `product_id`); `ix_sale_items_studio_sale` (`(studio_id, sale_id)`), `ix_sale_items_professional_id`.
 
 ### 3.19 `payments` (Pagamentos de Sinal e Checkout)
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `sale_id` (FK `sales.id` RESTRICT, NULLABLE quando `is_deposit=true`), `appointment_id` (FK `appointments.id` SET NULL, NULLABLE), `method` (VARCHAR 20: `PIX|CREDIT_CARD|DEBIT_CARD|CASH`), `is_deposit` (BOOLEAN), `gross_amount` (`NUMERIC(12,2)`), `fee_percentage_snapshot` (`NUMERIC(5,2)`), `fixed_fee_snapshot` (`NUMERIC(12,2)`), `fee_amount` (`NUMERIC(12,2)`), `net_amount` (`NUMERIC(12,2)`), `paid_at` (TIMESTAMPTZ), `created_by` (FK `users.id` SET NULL), `created_at`.
@@ -169,6 +177,14 @@ erDiagram
   - `uq_commission_rules_active_target`: índice único parcial `NULLS NOT DISTINCT` no PostgreSQL 16 sobre `(studio_id, professional_id, target_type, service_id, service_category, product_id, product_item_type) WHERE is_active = true AND deleted_at IS NULL`, impedindo regras ativas conflitantes mesmo quando `professional_id` ou alvos não aplicáveis são `NULL`.
   - Índices: `ix_commission_rules_studio_id`, `ix_commission_rules_studio_prof_active` (`(studio_id, professional_id, is_active)`).
 
+### 3.23 `studio_invitations` (Convites Seguros de Equipe por Estúdio — Fase 6.5)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `invited_name` (VARCHAR 150), `email` (VARCHAR 255), `role` (VARCHAR 20: `OWNER|RECEPTION|PROFESSIONAL`), `commission_service_pct` (`NUMERIC(5,2)`), `commission_product_pct` (`NUMERIC(5,2)`), `token_hash` (VARCHAR 64 SHA-256 `UNIQUE`), `expires_at` (TIMESTAMPTZ, TTL 7 dias), `accepted_at` (TIMESTAMPTZ NULL), `revoked_at` (TIMESTAMPTZ NULL), `created_by` (FK `users.id` SET NULL), `created_at`.
+- **Constraints `CHECK` & Índices:** `commission_service_pct` e `commission_product_pct` entre `0` e `100`; `ix_studio_invitations_token_hash` (`UNIQUE`), `ix_studio_invitations_studio_id`, `ix_studio_invitations_email`, `ix_studio_invitations_studio_email`.
+
+### 3.24 `rate_limit_hits` (Rate Limiting Multi-Worker Efêmero — Fase 6.5)
+- **Colunas:** `id` (UUID PK), `bucket_key` (VARCHAR 180), `hit_at` (TIMESTAMPTZ).
+- **Armazenamento & Índices:** Criada com `UNLOGGED` no PostgreSQL 16 (sem overhead de WAL para contadores efêmeros de janela deslizante); índices `ix_rate_limit_hits_bucket_hit_at` (`(bucket_key, hit_at)`) e `ix_rate_limit_hits_hit_at`.
+
 ---
 
 ## 4. Histórico de Migrations Alembic
@@ -181,6 +197,7 @@ erDiagram
 | `20261127_0004` | `20261127_0004_phase4_pos_sales_commissions_ledger.py` | PDV e motor financeiro: `sales`, `sale_items`, `payments`, `financial_transactions` e `commissions`. |
 | `20261127_0005` | `20261127_0005_phase5_password_reset_tokens.py` | Recuperação segura de senha com uso único: `password_reset_tokens`. |
 | `20261201_0006` | `20261201_0006_commission_rules_engine.py` | `service_category` em `piercing_services`, tabela `commission_rules` (`NULLS NOT DISTINCT`) e snapshots `commission_rule_label` em `sale_items` e `commissions`. |
+| `20261202_0007` | `20261202_0007_phase65_appsec_remediation.py` | `users.session_version`, `ck_sale_items_kind_target_exclusive`, snapshots de menoridade em `anamnesis_records`, `studio_invitations` e tabela `UNLOGGED` `rate_limit_hits`. |
 
 ---
 
@@ -201,3 +218,6 @@ erDiagram
 - Ao estornar uma venda (`POST /finance/sales/{id}/refund`):
   - Comissões ainda `PENDING` transitam diretamente para `REVERSED`.
   - Comissões já liquidadas (`PAID`) **permanecem `PAID`** (preservando a conciliação do repasse histórico) e o sistema insere automaticamente uma nova linha `PENDING` com **`commission_amount` negativo** para dedução transparente no próximo repasse do profissional.
+- **Compensação Obrigatória no Repasse (`payout_professional_commissions`):** Todas as comissões `PENDING` do profissional são travadas com `SELECT ... FOR UPDATE`, e o pagamento do lote exige obrigatoriamente a inclusão de todos os ajustes compensatórios negativos pendentes (`NEGATIVE_COMMISSIONS_MUST_BE_INCLUDED`), impedindo *cherry-picking* apenas de saldos positivos.
+- **Rateio Exato de Taxas e Proteção de Estornos Manuais:** Quando `commission_deducts_payment_fee = true`, o rateio de taxas sobre `sale_items` ajusta o centavo residual no último item positivo. Lançamentos automáticos (`SALE_PAYMENT`, `APPOINTMENT_DEPOSIT`, `COMMISSION_PAYOUT`) são bloqueados contra estorno manual direto no livro-caixa (`USE_DEDICATED_REFUND_ENDPOINT` / `CANNOT_REVERSE_SYSTEM_TRANSACTION`), e agendamentos com sinal `PAID` ou concluídos são protegidos contra `DELETE` antes do estorno formal.
+- **Serialização de Concorrência na Agenda:** No PostgreSQL, `create_appointment` e `update_appointment` adquirem `pg_advisory_xact_lock` derivado do hash de `(studio_id, professional_id)` antes de checar sobreposição de horários, impedindo *double-booking* em requisições simultâneas.

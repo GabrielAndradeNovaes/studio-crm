@@ -1,6 +1,6 @@
 # Arquitetura do Sistema — Studio Flow SaaS (Piercing & Tatuagem)
 
-Documento arquitetural de referência do monorepo **Studio Flow SaaS**, sincronizado com o estado real do código após a **Fase 5 (Pré-Produção)**.
+Documento arquitetural de referência do monorepo **Studio Flow SaaS**, sincronizado com o estado real do código após a **Fase 6.5 (Auditoria AppSec & Integridade Financeira)**.
 
 ---
 
@@ -25,7 +25,7 @@ flowchart TD
         RepoLayer["Camada de Persistência Multi-Tenant\n(with_loader_criteria + BaseTenantRepository)"]
     end
 
-    DB[("PostgreSQL 16\n22 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
+    DB[("PostgreSQL 16\n24 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
 
     Client -->|HTTPS + Bearer JWT + HttpOnly Cookie| MW
     MW --> Guards
@@ -62,24 +62,27 @@ crm/
 │   └── scripts/                     # backup/restore, deploy, smoke_test e coletor unificado collect_metrics.py
 ├── docs/
 │   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC, rotas e topologia)
-│   ├── DATABASE.md                  # Modelagem ER, dicionário das 22 tabelas e regras ACID
+│   ├── DATABASE.md                  # Modelagem ER, dicionário das 24 tabelas e regras ACID
 │   ├── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
 │   └── METRICS.md                   # Radiografia viva de LOC, AST, complexidade Radon e cobertura Pytest-Cov
 ├── backend/
 │   ├── Dockerfile                   # Imagem de desenvolvimento
 │   ├── Dockerfile.prod              # Imagem multi-stage hardened (appuser não-root + Gunicorn/UvicornWorker)
+│   ├── requirements.txt             # Dependências estritas de runtime (usadas por Dockerfile.prod)
+│   ├── requirements-dev.txt         # Dependências de teste, cobertura e análise estática (dev/CI)
 │   ├── entrypoint.prod.sh           # Migrations sob pg_advisory_lock + inicialização dos workers
-│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0006)
+│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0007)
 │   ├── pyproject.toml               # Dependências Python 3.12+, FastAPI, SQLAlchemy 2.0, Pytest
 │   ├── app/
 │   │   ├── main.py                  # Factory FastAPI, CORS guard, headers HTTP e /health/*
 │   │   ├── cli.py                   # CLI administrativa (`python -m app.cli seed-superadmin`)
-│   │   ├── models_registry.py       # Registro central dos 22 modelos ORM para Alembic/testes
+│   │   ├── models_registry.py       # Registro central dos 24 modelos ORM para Alembic/testes
 │   │   ├── api/v1/router.py         # Agregador central de rotas `/api/v1`
 │   │   ├── core/
 │   │   │   ├── config.py            # Settings Pydantic + travas de segurança de produção
 │   │   │   ├── database.py          # Engine async, SessionLocal e Mixins (Tenant, SoftDelete)
-│   │   │   ├── security.py          # Argon2id (pwdlib), JWT HS256 e cookies HttpOnly
+│   │   │   ├── money.py             # Tipos monetários/percentuais/quantidades com tetos seguros e ROUND_HALF_UP
+│   │   │   ├── security.py          # Argon2id async (to_thread), JWT HS256 (`sv`), Origin CSRF e cookies HttpOnly
 │   │   │   ├── tenancy.py           # ContextVar + with_loader_criteria + BaseTenantRepository
 │   │   │   ├── rbac.py              # TenantContext, require_roles, require_superadmin, studio guard
 │   │   │   ├── module_guard.py      # Guard `require_module("piercing" | "tattoo")`
@@ -93,10 +96,10 @@ crm/
 │   │       ├── core/
 │   │       │   ├── auth/            # Login multi-estúdio, refresh rotativo, reset e troca de senha
 │   │       │   ├── studios/         # Onboarding público, configurações, taxas e painel SuperAdmin
-│   │       │   ├── users/           # Identidade global (`users`) e vínculos (`studio_memberships`)
+│   │       │   ├── users/           # Identidade global (`users`), vínculos (`studio_memberships`) e convites (`studio_invitations`)
 │   │       │   ├── clients/         # CRM de clientes, trava de menoridade (<18) e busca rápida
-│   │       │   ├── appointments/    # Agenda sem conflito de horário e gestão de sinal
-│   │       │   ├── anamnesis/       # Templates versionados, fichas imutáveis e link público único
+│   │       │   ├── appointments/    # Agenda com `pg_advisory_xact_lock`, conflito de horário e gestão de sinal
+│   │       │   ├── anamnesis/       # Templates versionados, fichas imutáveis (32 KB cap), snapshot de menor e link público
 │   │       │   ├── finance/         # PDV, regras flexíveis de comissão, livro-caixa, estornos e DRE
 │   │       │   └── audit/           # Consulta paginada da trilha LGPD exclusiva para OWNER
 │   │       ├── piercing/
@@ -104,7 +107,7 @@ crm/
 │   │       │   ├── inventory/       # Joias/insumos e Kardex imutável (`SELECT ... FOR UPDATE`)
 │   │       │   └── procedures/      # Ficha técnica (lote de esterilização) e lembretes de downsize
 │   │       └── tattoo/              # Esqueleto pronto do futuro módulo de tatuagem
-│   └── tests/                       # Suíte Pytest assíncrona (28 testes cobrindo Fases 1 a 6 + regras)
+│   └── tests/                       # Suíte Pytest assíncrona (35 testes cobrindo Fases 1 a 6.5)
 └── frontend/
     └── src/
         ├── App.tsx                  # Roteamento SPA + Guards (Protected, Owner, Staff, Module)
@@ -135,9 +138,11 @@ crm/
    - **2+ vínculos ativos:** retorna `requires_studio_selection: true`, `available_studios` e um `selection_token` JWT de curta duração (5 min, `type="studio_selection"`). O usuário escolhe o estúdio em `POST /api/v1/auth/select-studio`.
    - **Alternância em tempo real:** `POST /api/v1/auth/switch-studio` revoga o refresh token anterior e emite novo par para o estúdio de destino sem exigir novo login.
 
-### 3.3 Proteção contra XSS e Replay de Refresh Token (`family_id`)
-- **Zero `localStorage`:** O `access_token` vive exclusivamente em variável de módulo JS (`inMemoryAccessToken` em `frontend/src/lib/api.ts`). Em recarregamentos de página (F5), `AuthContext` executa `silentRefreshSession()` via cookie `HttpOnly` (`SameSite=lax`, `Path=/api/v1/auth`, `Secure=true` obrigatório em produção).
-- **Rotação com Detecção de Reuso:** Cada `RefreshToken` possui `token_hash` (SHA-256) e `family_id`. A cada chamada legítima em `/auth/refresh`, o token usado recebe `revoked_at = now` e um novo token da mesma `family_id` é emitido. Se um token **já revogado** for reapresentado (sinal de roubo de cookie), o backend revoga **toda a família (`family_id`)** imediatamente e retorna `401 REFRESH_TOKEN_REUSED`.
+### 3.3 Proteção contra XSS, CSRF, Cache Cross-Tenant e Replay (`family_id` + `session_version`)
+- **Zero `localStorage` & Expurgo de Cache (`queryClient.clear()`):** O `access_token` vive exclusivamente em variável de módulo JS (`inMemoryAccessToken` em `frontend/src/lib/api.ts`). `AuthContext` executa `queryClient.clear()` em login, logout, seleção e troca de estúdio, e todas as `queryKey`s sensíveis incluem `(studio_id, role)` para eliminar vazamento residual de dados entre perfis ou estúdios no mesmo navegador.
+- **Revogação Instantânea de JWT (`users.session_version` / claim `sv`):** Cada `access_token` carrega `"sv": user.session_version` validado em `get_current_principal`. Ao redefinir ou alterar a senha, `session_version` é incrementado imediatamente, invalidando quaisquer JWTs anteriores com `401 SESSION_REVOKED`.
+- **Rotação `SELECT ... FOR UPDATE` + Validação `Origin`:** `/auth/refresh` e `/auth/switch-studio` travam o `RefreshToken` no banco (`FOR UPDATE`) e rotacionam preservando a mesma `family_id` (nunca emitindo refresh novo apenas com Bearer token). `/auth/refresh` e `/auth/logout` validam `Origin`/`Referer` contra `CORS_ORIGINS` (`403 INVALID_ORIGIN`) e o cliente SPA envia `X-Requested-With: StudioFlow`.
+- **Convites de Equipe Anti-Enumeração (`studio_invitations`):** `POST /api/v1/team` nunca vincula automaticamente contas globais existentes nem expõe `user.id`/`user.name` de terceiros; quando o e-mail já existe na plataforma ou quando a senha é omitida, cria um convite SHA-256 com TTL de 7 dias (`202 Accepted` uniforme) exigindo aceite explícito em `/aceitar-convite?token=...`.
 
 ### 3.4 Recuperação e Troca de Senha
 - **`POST /api/v1/auth/forgot-password`:** Resposta constante `200 OK` (sem enumeração de contas). Invalida tokens anteriores pendentes do usuário, gera token aleatório (`token_urlsafe(36)`), grava apenas o hash SHA-256 em `password_reset_tokens` (TTL 30 min) e envia link `/redefinir-senha?token=...` via `core/mailer.py` (`console` ou `smtp` TLS).
@@ -240,15 +245,19 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | `POST` | `/api/v1/admin/studios` | `SUPERADMIN` | Provisiona novo estúdio e respectivo `OWNER` |
 | `PATCH` | `/api/v1/admin/studios/{studio_id}` | `SUPERADMIN` | Gerencia assinatura (`TRIAL/ACTIVE/PAST_DUE/SUSPENDED`), módulos e status |
 
-### Equipe & RBAC (`/api/v1/team`)
+### Equipe, Convites & RBAC (`/api/v1/team`, `/api/v1/public/invitations`)
 | Método | Rota | Acesso | Descrição |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/team/me` | Todos do estúdio | Retorna vínculo e percentuais de comissão do próprio usuário |
 | `GET` | `/api/v1/team/directory` | Todos do estúdio | Diretório operacional de membros ativos (omite comissões de terceiros) |
 | `GET` | `/api/v1/team` | `OWNER` | Lista completa da equipe com percentuais de comissão |
-| `POST` | `/api/v1/team` | `OWNER` | Cadastra ou vincula usuário existente ao estúdio |
+| `POST` | `/api/v1/team` | `OWNER` (Rate Limit) | Cria novo membro (`201`) ou emite convite pendente (`202`) sem enumerar contas existentes |
+| `GET` | `/api/v1/team/invitations` | `OWNER` | Lista convites pendentes de aceite do estúdio |
+| `DELETE` | `/api/v1/team/invitations/{invitation_id}` | `OWNER` | Revoga convite pendente (`404` anti-IDOR entre estúdios) |
+| `GET` | `/api/v1/public/invitations/{token}` | Público (Rate Limit) | Consulta dados sanitizados do convite (`studio_name`, `role`, e-mail mascarado) |
+| `POST` | `/api/v1/public/invitations/{token}/accept` | Público / Autenticado | Confirma aceite explícito criando conta forte ou autenticando conta existente |
 | `PATCH` | `/api/v1/team/{membership_id}` | `OWNER` | Atualiza papel, comissões ou status (protege último `OWNER`) |
-| `DELETE` | `/api/v1/team/{membership_id}` | `OWNER` | Desativa vínculo no estúdio (protege último `OWNER`) |
+| `DELETE` | `/api/v1/team/{membership_id}` | `OWNER` | Desativa vínculo no estúdio e revoga refresh tokens daquele contexto |
 
 ### CRM de Clientes (`/api/v1/clients`)
 | Método | Rota | Acesso | Descrição |

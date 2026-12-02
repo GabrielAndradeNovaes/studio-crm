@@ -221,7 +221,7 @@ async def test_sale_receipt_aftercare_cost_omission_and_audit_logs_rbac_anti_ido
                 "additional_notes": "",
             },
             "consent_accepted": True,
-            "signature_payload": "Assinatura Digital Mariana",
+            "signature_payload": "ASSINATURA NOMINAL: Mariana Costa",
         },
     )
     assert rec_anam.status_code == 201

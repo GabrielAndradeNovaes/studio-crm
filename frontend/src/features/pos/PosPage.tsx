@@ -116,7 +116,11 @@ export function PosPage() {
   });
 
   const productsQuery = useQuery({
-    queryKey: ["piercing-products-pos", currentStudio?.studio_id],
+    queryKey: [
+      "piercing-products-pos",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () =>
       apiFetch<PiercingProductItem[]>("/piercing/products?active_only=true"),
     enabled: Boolean(currentStudio && hasPiercing),

@@ -93,6 +93,7 @@ export function FinanceCashflowPage() {
     queryKey: [
       "finance-transactions",
       currentStudio?.studio_id,
+      currentStudio?.role,
       dateFrom,
       dateTo,
     ],
@@ -107,6 +108,7 @@ export function FinanceCashflowPage() {
     queryKey: [
       "finance-sales",
       currentStudio?.studio_id,
+      currentStudio?.role,
       dateFrom,
       dateTo,
       salesStatusFilter,
@@ -125,6 +127,7 @@ export function FinanceCashflowPage() {
     queryKey: [
       "finance-daily-register",
       currentStudio?.studio_id,
+      currentStudio?.role,
       dailyDate,
     ],
     queryFn: () =>

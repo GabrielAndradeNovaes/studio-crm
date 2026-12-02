@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -86,14 +87,98 @@ async def ensure_default_piercing_template(
     return template
 
 
+MAX_ANAMNESIS_ANSWERS_BYTES = 32 * 1024  # 32 KB
+MAX_ANAMNESIS_TEXT_FIELD_CHARS = 2_000
+
+
+def _compute_requires_new_guardian_consent(
+    record: AnamnesisRecord,
+    client: Client | None,
+    *,
+    studio_timezone: str,
+) -> bool:
+    if client is None:
+        return False
+    _, currently_minor = calculate_age_in_timezone(client.birth_date, studio_timezone)
+    if not currently_minor:
+        return False
+    has_guardian_sig = bool(
+        record.guardian_signed_name and record.guardian_signed_name.strip()
+    )
+    return (not record.is_minor_snapshot) or (not has_guardian_sig)
+
+
 def _validate_answers_against_schema(
     fields_schema: list[dict[str, Any]], answers: dict[str, Any]
 ) -> None:
-    missing: list[str] = []
+    try:
+        serialized = json.dumps(answers, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise DomainValidationError(
+            detail="Formato inválido nas respostas da ficha de anamnese.",
+            code="INVALID_ANAMNESIS_ANSWERS",
+        ) from exc
+
+    if len(serialized) > MAX_ANAMNESIS_ANSWERS_BYTES:
+        raise DomainValidationError(
+            detail="O conjunto de respostas da ficha excede o limite máximo permitido (32 KB).",
+            code="ANAMNESIS_ANSWERS_TOO_LARGE",
+        )
+
+    schema_by_key: dict[str, dict[str, Any]] = {}
     for field in fields_schema:
         key = field.get("key")
-        if not key:
+        if key:
+            schema_by_key[str(key)] = field
+
+    extra_keys = set(answers.keys()) - set(schema_by_key.keys())
+    if extra_keys:
+        raise DomainValidationError(
+            detail="Foram enviados campos não declarados no modelo da ficha de anamnese.",
+            code="ANAMNESIS_UNDECLARED_FIELDS",
+        )
+
+    for key, val in answers.items():
+        if val is None:
             continue
+        if isinstance(val, str):
+            if len(val) > MAX_ANAMNESIS_TEXT_FIELD_CHARS:
+                raise DomainValidationError(
+                    detail=(
+                        f"O campo '{key}' excede o tamanho máximo de "
+                        f"{MAX_ANAMNESIS_TEXT_FIELD_CHARS} caracteres."
+                    ),
+                    code="ANAMNESIS_FIELD_TOO_LONG",
+                )
+        elif isinstance(val, dict):
+            unknown_subkeys = set(val.keys()) - {"value", "details"}
+            if unknown_subkeys:
+                raise DomainValidationError(
+                    detail=f"Estrutura inválida para o campo '{key}'.",
+                    code="INVALID_ANAMNESIS_ANSWERS",
+                )
+            details_val = val.get("details")
+            if isinstance(details_val, str) and len(details_val) > MAX_ANAMNESIS_TEXT_FIELD_CHARS:
+                raise DomainValidationError(
+                    detail=(
+                        f"Os detalhes do campo '{key}' excedem o limite de "
+                        f"{MAX_ANAMNESIS_TEXT_FIELD_CHARS} caracteres."
+                    ),
+                    code="ANAMNESIS_FIELD_TOO_LONG",
+                )
+            elif details_val is not None and not isinstance(details_val, str):
+                raise DomainValidationError(
+                    detail=f"Os detalhes do campo '{key}' devem ser texto.",
+                    code="INVALID_ANAMNESIS_ANSWERS",
+                )
+        elif not isinstance(val, (bool, int)):
+            raise DomainValidationError(
+                detail=f"Tipo de valor não suportado no campo '{key}'.",
+                code="INVALID_ANAMNESIS_ANSWERS",
+            )
+
+    missing: list[str] = []
+    for key, field in schema_by_key.items():
         if field.get("required"):
             val = answers.get(key)
             if val is None or (isinstance(val, str) and val.strip() == ""):
@@ -336,6 +421,8 @@ async def create_internal_anamnesis_record(
         module=template.module,
         answers=payload.answers,
         guardian_signed_name=cleaned_guardian,
+        client_birth_date_snapshot=client.birth_date,
+        is_minor_snapshot=is_minor,
         consent_accepted=True,
         consent_accepted_at=now,
         consent_ip=get_client_ip(request),
@@ -377,6 +464,11 @@ async def create_internal_anamnesis_record(
         module=record.module,
         answers=record.answers,
         guardian_signed_name=record.guardian_signed_name,
+        client_birth_date_snapshot=record.client_birth_date_snapshot,
+        is_minor_snapshot=record.is_minor_snapshot,
+        requires_new_guardian_consent=_compute_requires_new_guardian_consent(
+            record, client, studio_timezone=tenant.timezone
+        ),
         consent_accepted=record.consent_accepted,
         consent_accepted_at=record.consent_accepted_at,
         consent_ip=record.consent_ip,
@@ -410,19 +502,28 @@ async def list_anamnesis_records(
             )
         )
     ).scalars().all()
-    client_map = {c.id: c.full_name for c in clients}
+    client_obj_map = {c.id: c for c in clients}
 
     return [
         AnamnesisRecordSummaryResponse(
             id=r.id,
             studio_id=r.studio_id,
             client_id=r.client_id,
-            client_name=client_map.get(r.client_id, "Cliente"),
+            client_name=(
+                client_obj_map[r.client_id].full_name
+                if r.client_id in client_obj_map
+                else "Cliente"
+            ),
             appointment_id=r.appointment_id,
             template_id=r.template_id,
             template_version=r.template_version,
             module=r.module,
             guardian_signed_name=r.guardian_signed_name,
+            client_birth_date_snapshot=r.client_birth_date_snapshot,
+            is_minor_snapshot=r.is_minor_snapshot,
+            requires_new_guardian_consent=_compute_requires_new_guardian_consent(
+                r, client_obj_map.get(r.client_id), studio_timezone=tenant.timezone
+            ),
             consent_accepted=r.consent_accepted,
             consent_accepted_at=r.consent_accepted_at,
             created_by=r.created_by,
@@ -477,6 +578,11 @@ async def get_anamnesis_record_detail_audited(
         module=record.module,
         answers=record.answers,
         guardian_signed_name=record.guardian_signed_name,
+        client_birth_date_snapshot=record.client_birth_date_snapshot,
+        is_minor_snapshot=record.is_minor_snapshot,
+        requires_new_guardian_consent=_compute_requires_new_guardian_consent(
+            record, client, studio_timezone=tenant.timezone
+        ),
         consent_accepted=record.consent_accepted,
         consent_accepted_at=record.consent_accepted_at,
         consent_ip=record.consent_ip,
@@ -761,6 +867,8 @@ async def submit_public_anamnesis_form(
             module=template.module,
             answers=payload.answers,
             guardian_signed_name=cleaned_guardian,
+            client_birth_date_snapshot=client.birth_date,
+            is_minor_snapshot=is_minor,
             consent_accepted=True,
             consent_accepted_at=now,
             consent_ip=get_client_ip(request),

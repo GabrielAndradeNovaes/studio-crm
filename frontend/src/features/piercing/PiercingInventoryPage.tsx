@@ -85,6 +85,7 @@ export function PiercingInventoryPage() {
     queryKey: [
       "piercing-products",
       currentStudio?.studio_id,
+      currentStudio?.role,
       searchTerm,
       typeFilter,
       materialFilter,
@@ -109,12 +110,17 @@ export function PiercingInventoryPage() {
   });
 
   const movementsQuery = useQuery({
-    queryKey: ["piercing-movements", kardexProduct?.id],
+    queryKey: [
+      "piercing-movements",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+      kardexProduct?.id,
+    ],
     queryFn: () =>
       apiFetch<InventoryMovementItem[]>(
         `/piercing/products/${kardexProduct!.id}/movements`
       ),
-    enabled: Boolean(kardexProduct),
+    enabled: Boolean(currentStudio && kardexProduct),
   });
 
   const openCreateProduct = () => {

@@ -48,6 +48,7 @@ class Settings(BaseSettings):
 
     AUTH_RATE_LIMIT_REQUESTS: int = 10
     AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_BACKEND: Literal["memory", "postgres"] = "memory"
     TRUSTED_PROXY_IPS: str = ""
 
     MAIL_PROVIDER: Literal["console", "smtp"] = "console"
@@ -89,6 +90,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "CORS_ORIGINS não pode conter '*' quando allow_credentials=True em produção."
                 )
+            if self.AUTO_SEED_SUPERADMIN:
+                if not self.SUPERADMIN_EMAIL or not self.SUPERADMIN_PASSWORD:
+                    raise ValueError(
+                        "SUPERADMIN_EMAIL e SUPERADMIN_PASSWORD são obrigatórios quando AUTO_SEED_SUPERADMIN=true em produção."
+                    )
+                sa_pw = self.SUPERADMIN_PASSWORD.strip()
+                has_letter = any(ch.isalpha() for ch in sa_pw)
+                has_digit = any(ch.isdigit() for ch in sa_pw)
+                if (
+                    len(sa_pw) < 8
+                    or not (has_letter and has_digit)
+                    or sa_pw.upper().startswith("TROQUE_POR_")
+                    or sa_pw.lower()
+                    in {"changeme", "password", "admin123", "replace_me", "secret"}
+                ):
+                    raise ValueError(
+                        "SUPERADMIN_PASSWORD fraca ou placeholder detectada com AUTO_SEED_SUPERADMIN=true em produção."
+                    )
         return self
 
     @property

@@ -733,27 +733,33 @@ function ClientClinicalHistory({
   studioTz: string;
   hasPiercing: boolean;
 }) {
+  const { currentStudio } = useAuth();
+  const studioScope = currentStudio?.studio_id;
+  const roleScope = currentStudio?.role;
+
   const appointmentsQuery = useQuery({
-    queryKey: ["client-history-appts", clientId],
+    queryKey: ["client-history-appts", studioScope, roleScope, clientId],
     queryFn: () =>
       apiFetch<AppointmentItem[]>(`/appointments?client_id=${clientId}`),
+    enabled: Boolean(studioScope && clientId),
   });
 
   const anamnesesQuery = useQuery({
-    queryKey: ["client-history-anamneses", clientId],
+    queryKey: ["client-history-anamneses", studioScope, roleScope, clientId],
     queryFn: () =>
       apiFetch<AnamnesisRecordSummary[]>(
         `/anamnesis/records?client_id=${clientId}`
       ),
+    enabled: Boolean(studioScope && clientId),
   });
 
   const proceduresQuery = useQuery({
-    queryKey: ["client-history-procedures", clientId],
+    queryKey: ["client-history-procedures", studioScope, roleScope, clientId],
     queryFn: () =>
       apiFetch<PiercingProcedureItem[]>(
         `/piercing/procedures?client_id=${clientId}`
       ),
-    enabled: hasPiercing,
+    enabled: Boolean(studioScope && hasPiercing && clientId),
   });
 
   return (

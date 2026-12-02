@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -95,6 +97,13 @@ class AnamnesisRecord(
 
     answers: Mapped[dict[str, Any]] = mapped_column(JSONVariant, nullable=False)
     guardian_signed_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    client_birth_date_snapshot: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_minor_snapshot: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=sa.text("false"),
+        nullable=False,
+    )
 
     consent_accepted: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False

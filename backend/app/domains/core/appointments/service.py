@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -15,6 +16,7 @@ from app.core.enums import (
     DepositStatus,
     FinancialTransactionCategory,
     FinancialTransactionType,
+    SaleStatus,
     StudioRole,
 )
 from app.core.exceptions import (
@@ -41,7 +43,7 @@ from app.domains.core.appointments.schemas import (
 )
 from app.domains.core.clients.models import Client
 from app.domains.core.clients.repository import ClientRepository
-from app.domains.core.finance.models import FinancialTransaction, Payment
+from app.domains.core.finance.models import FinancialTransaction, Payment, Sale
 from app.domains.core.finance.money import compute_payment_fee_and_net, money
 from app.domains.core.finance.repository import (
     FinancialTransactionRepository,
@@ -56,6 +58,26 @@ from app.domains.piercing.services.repository import PiercingServiceRepository
 
 def _ensure_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+async def _acquire_schedule_advisory_lock(
+    session: AsyncSession, studio_id: uuid.UUID, professional_id: uuid.UUID
+) -> None:
+    """
+    No PostgreSQL, serializa verificações concorrentes de conflito de horário
+    por (studio_id, professional_id) dentro da transação atual. Em SQLite é no-op.
+    """
+    bind = session.get_bind()
+    if bind.dialect.name != "postgresql":
+        return
+    digest = hashlib.sha256(
+        f"appt:{studio_id}:{professional_id}".encode("utf-8")
+    ).digest()
+    lock_key = int.from_bytes(digest[:8], byteorder="big", signed=True)
+    await session.execute(
+        sa.text("SELECT pg_advisory_xact_lock(:lock_key)"),
+        {"lock_key": lock_key},
+    )
 
 
 def _assert_minor_client_ready_for_attendance(
@@ -294,6 +316,9 @@ async def create_appointment(
 
     repo = AppointmentRepository(session, tenant.studio_id)
     if payload.status not in {AppointmentStatus.CANCELADO, AppointmentStatus.FALTOU}:
+        await _acquire_schedule_advisory_lock(
+            session, tenant.studio_id, payload.professional_id
+        )
         conflict = await repo.has_overlapping_appointment(
             professional_id=payload.professional_id,
             start_at=payload.start_at,
@@ -400,6 +425,12 @@ async def update_appointment(
         )
 
     if target_status not in {AppointmentStatus.CANCELADO, AppointmentStatus.FALTOU}:
+        for prof_lock_id in sorted(
+            {existing.professional_id, target_prof_id}, key=str
+        ):
+            await _acquire_schedule_advisory_lock(
+                session, tenant.studio_id, prof_lock_id
+            )
         conflict = await repo.has_overlapping_appointment(
             professional_id=target_prof_id,
             start_at=target_start,
@@ -594,6 +625,7 @@ async def refund_appointment_deposit(
             )
             .order_by(FinancialTransaction.created_at.desc())
             .limit(1)
+            .with_for_update()
         )
     ).scalar_one_or_none()
 
@@ -601,9 +633,17 @@ async def refund_appointment_deposit(
     comp_date = timestamp_to_studio_date(now, tenant.timezone)
     tx_repo = FinancialTransactionRepository(session, tenant.studio_id)
 
-    reversed_id: uuid.UUID | None = None
-    if orig_tx is not None and not await tx_repo.has_reversal(orig_tx.id):
-        reversed_id = orig_tx.id
+    if orig_tx is None:
+        raise ConflictError(
+            detail="Lançamento financeiro original do sinal não foi localizado.",
+            code="DEPOSIT_TRANSACTION_NOT_FOUND",
+        )
+    if await tx_repo.has_reversal(orig_tx.id):
+        raise ConflictError(
+            detail="O lançamento financeiro deste sinal já possui estorno registrado.",
+            code="DEPOSIT_ALREADY_REVERSED",
+        )
+    reversed_id: uuid.UUID = orig_tx.id
 
     refund_amt = money(appt.deposit_amount)
     await tx_repo.add(
@@ -665,9 +705,41 @@ async def soft_delete_appointment(
     request: Request | None = None,
 ) -> None:
     repo = AppointmentRepository(session, tenant.studio_id)
-    appt = await repo.get_by_id_or_404(
-        appointment_id, detail="Agendamento não encontrado."
-    )
+    appt = await repo.get_by_id_for_update_or_404(appointment_id)
+
+    if appt.deposit_status == DepositStatus.PAID:
+        raise ConflictError(
+            detail=(
+                "Não é permitido excluir agendamento com sinal pago pendente. "
+                "Estorne o sinal antes de excluir."
+            ),
+            code="CANNOT_DELETE_APPOINTMENT_WITH_PAID_DEPOSIT",
+        )
+
+    linked_completed_sale = (
+        await session.execute(
+            sa.select(Sale.id)
+            .where(
+                Sale.studio_id == tenant.studio_id,
+                Sale.appointment_id == appt.id,
+                Sale.status == SaleStatus.COMPLETED,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if (
+        appt.status == AppointmentStatus.CONCLUIDO
+        or appt.deposit_status == DepositStatus.APPLIED_TO_SALE
+        or linked_completed_sale is not None
+    ):
+        raise ConflictError(
+            detail=(
+                "Não é permitido excluir um agendamento concluído ou vinculado a uma venda ativa."
+            ),
+            code="CANNOT_DELETE_COMPLETED_APPOINTMENT",
+        )
+
     await repo.soft_delete_by_id(appt.id, actor_user_id=tenant.user_id)
     await record_audit_log(
         session,

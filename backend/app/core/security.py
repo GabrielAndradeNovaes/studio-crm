@@ -1,19 +1,21 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlparse
 
 import jwt
-from fastapi import Response
+from fastapi import Request, Response
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 
 from app.core.config import get_settings
 from app.core.enums import StudioRole
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.timezone import utcnow
 
 password_hasher = PasswordHash((Argon2Hasher(),))
@@ -25,11 +27,56 @@ def hash_password(plain_password: str) -> str:
     return password_hasher.hash(plain_password)
 
 
+async def hash_password_async(plain_password: str) -> str:
+    """Executa Argon2id fora do event loop principal para evitar bloqueio sob carga."""
+    return await asyncio.to_thread(hash_password, plain_password)
+
+
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     if not hashed_password:
         password_hasher.verify(plain_password, _DUMMY_PASSWORD_HASH)
         return False
     return password_hasher.verify(plain_password, hashed_password)
+
+
+async def verify_password_async(
+    plain_password: str, hashed_password: str | None
+) -> bool:
+    """Verifica senha com Argon2id em worker thread sem bloquear o event loop."""
+    return await asyncio.to_thread(verify_password, plain_password, hashed_password)
+
+
+def assert_request_origin_allowed(request: Request) -> None:
+    """
+    Defesa CSRF para endpoints baseados em Cookie HttpOnly (/auth/refresh, /auth/logout).
+    Quando os cabeçalhos Origin ou Referer estão presentes (enviados por navegadores),
+    exige correspondência estrita com CORS_ORIGINS configurado.
+    """
+    settings = get_settings()
+    allowed_origins = {o.rstrip("/").lower() for o in settings.cors_origins_list}
+    if "*" in allowed_origins:
+        return
+
+    origin = request.headers.get("origin")
+    if origin:
+        normalized_origin = origin.strip().rstrip("/").lower()
+        if normalized_origin not in allowed_origins:
+            raise ForbiddenError(
+                detail="Origem da requisição não autorizada para operação de sessão.",
+                code="INVALID_ORIGIN",
+            )
+        return
+
+    referer = request.headers.get("referer")
+    if referer:
+        parsed = urlparse(referer.strip())
+        if parsed.scheme and parsed.netloc:
+            ref_origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+            if ref_origin not in allowed_origins:
+                raise ForbiddenError(
+                    detail="Referer da requisição não autorizado para operação de sessão.",
+                    code="INVALID_ORIGIN",
+                )
 
 
 def generate_refresh_token_raw() -> str:
@@ -47,6 +94,7 @@ def create_access_token(
     role: StudioRole | None,
     is_superadmin: bool,
     enabled_modules: list[str] | None = None,
+    session_version: int = 1,
 ) -> tuple[str, int]:
     settings = get_settings()
     now = utcnow()
@@ -60,6 +108,7 @@ def create_access_token(
         "role": role.value if role else None,
         "is_superadmin": is_superadmin,
         "modules": enabled_modules or [],
+        "sv": int(session_version),
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
         "jti": str(uuid.uuid4()),

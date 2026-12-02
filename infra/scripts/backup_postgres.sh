@@ -12,15 +12,45 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
+# Leitura segura de chaves KEY=VALUE sem usar `source`/`eval` (previne execução de comandos e preserva `$` literais)
+read_env_var() {
+  local var_name="$1"
+  local default_val="${2:-}"
+  local raw_line
+  raw_line="$(grep -E "^[[:space:]]*${var_name}=" "$ENV_FILE" | tail -n 1 || true)"
+  if [[ -z "$raw_line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  local val="${raw_line#*=}"
+  val="${val%$'\r'}"
+  if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+    val="${BASH_REMATCH[1]}"
+  elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+    val="${BASH_REMATCH[1]}"
+  fi
+  if [[ -z "$val" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$val"
+  fi
+}
 
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
-RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
-DB_USER="${POSTGRES_USER:?POSTGRES_USER ausente no $ENV_FILE}"
-DB_NAME="${POSTGRES_DB:-crm_saas}"
+BACKUP_DIR="$(read_env_var "BACKUP_DIR" "./backups")"
+RETENTION_DAYS="$(read_env_var "BACKUP_RETENTION_DAYS" "14")"
+DB_USER="$(read_env_var "POSTGRES_USER" "")"
+DB_NAME="$(read_env_var "POSTGRES_DB" "crm_saas")"
+BACKUP_REMOTE_TARGET="$(read_env_var "BACKUP_REMOTE_TARGET" "")"
+
+if [[ -z "$DB_USER" ]]; then
+  echo "[backup] Erro: POSTGRES_USER ausente no '$ENV_FILE'." >&2
+  exit 1
+fi
+
+if ! [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]]; then
+  echo "[backup] Erro: BACKUP_RETENTION_DAYS deve ser um inteiro positivo." >&2
+  exit 1
+fi
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -51,7 +81,7 @@ echo "[backup] Dump íntegro salvo em: ${DUMP_PATH} (${FILE_SIZE_BYTES} bytes)"
 echo "[backup] Removendo backups locais com mais de ${RETENTION_DAYS} dias..."
 find "$BACKUP_DIR" -maxdepth 1 -type f -name "studio_crm_*.dump" -mtime "+${RETENTION_DAYS}" -print -delete
 
-if [[ -n "${BACKUP_REMOTE_TARGET:-}" ]]; then
+if [[ -n "$BACKUP_REMOTE_TARGET" ]]; then
   if command -v rclone >/dev/null 2>&1; then
     echo "[backup] Enviando cópia off-site via rclone para '${BACKUP_REMOTE_TARGET}'..."
     rclone copy "$DUMP_PATH" "$BACKUP_REMOTE_TARGET"

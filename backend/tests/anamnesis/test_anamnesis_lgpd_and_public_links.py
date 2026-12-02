@@ -104,7 +104,7 @@ async def test_anamnesis_versioning_immutability_lgpd_audit_minor_and_public_lin
             "client_id": minor_id,
             "answers": _valid_piercing_answers(),
             "consent_accepted": True,
-            "signature_payload": "Assinatura digital",
+            "signature_payload": "ASSINATURA NOMINAL: Luciana Mãe",
         },
     )
     assert missing_guardian_sig.status_code == 422
@@ -202,7 +202,7 @@ async def test_anamnesis_versioning_immutability_lgpd_audit_minor_and_public_lin
             "answers": _valid_piercing_answers(),
             "guardian_signed_name": "Luciana Mãe",
             "consent_accepted": True,
-            "signature_payload": "Confirmado digitalmente por Luciana Mãe",
+            "signature_payload": "ASSINATURA NOMINAL: Luciana Mãe",
         },
     )
     assert pub_submit.status_code == 200
@@ -232,7 +232,7 @@ async def test_anamnesis_versioning_immutability_lgpd_audit_minor_and_public_lin
             "answers": _valid_piercing_answers(),
             "guardian_signed_name": "Luciana Mãe",
             "consent_accepted": True,
-            "signature_payload": "Replay",
+            "signature_payload": "ASSINATURA NOMINAL: Luciana Mãe",
         },
     )
     assert reuse_post.status_code == 410

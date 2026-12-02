@@ -3,13 +3,15 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 
+from datetime import datetime
+
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import StudioRole
 from app.core.tenancy import BaseTenantRepository, bypass_tenant_filter
 from app.domains.core.studios.models import Studio
-from app.domains.core.users.models import StudioMembership, User
+from app.domains.core.users.models import StudioInvitation, StudioMembership, User
 
 
 class StudioMembershipRepository(BaseTenantRepository[StudioMembership]):
@@ -45,6 +47,35 @@ class StudioMembershipRepository(BaseTenantRepository[StudioMembership]):
         if exclude_membership_id is not None:
             stmt = stmt.where(StudioMembership.id != exclude_membership_id)
         return int((await self.session.execute(stmt)).scalar_one())
+
+
+class StudioInvitationRepository(BaseTenantRepository[StudioInvitation]):
+    model = StudioInvitation
+
+    async def list_pending(self, *, now: datetime) -> Sequence[StudioInvitation]:
+        stmt = (
+            self._base_select()
+            .where(
+                StudioInvitation.accepted_at.is_(None),
+                StudioInvitation.revoked_at.is_(None),
+                StudioInvitation.expires_at > now,
+            )
+            .order_by(StudioInvitation.created_at.desc())
+        )
+        return (await self.session.execute(stmt)).scalars().all()
+
+    async def revoke_pending_by_email(self, email: str, *, now: datetime) -> None:
+        stmt = (
+            sa.update(StudioInvitation)
+            .where(
+                StudioInvitation.studio_id == self.studio_id,
+                StudioInvitation.email == email.strip().lower(),
+                StudioInvitation.accepted_at.is_(None),
+                StudioInvitation.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await self.session.execute(stmt)
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:

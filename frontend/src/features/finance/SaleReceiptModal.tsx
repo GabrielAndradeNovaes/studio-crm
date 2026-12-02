@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Printer } from "lucide-react";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { Badge, Button, Input, Label } from "@/components/ui/primitives";
+import { useAuth } from "@/features/auth/AuthContext";
 import { apiFetch } from "@/lib/api";
 import {
   buildWhatsAppUrl,
@@ -73,13 +74,19 @@ function buildWhatsAppReceiptMessage(receipt: SaleReceiptData): string {
 }
 
 export function SaleReceiptModal({ saleId, onClose }: SaleReceiptModalProps) {
+  const { currentStudio } = useAuth();
   const [customWhatsapp, setCustomWhatsapp] = React.useState("");
 
   const receiptQuery = useQuery({
-    queryKey: ["sale-receipt", saleId],
+    queryKey: [
+      "sale-receipt",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+      saleId,
+    ],
     queryFn: () =>
       apiFetch<SaleReceiptData>(`/finance/sales/${saleId}/receipt`),
-    enabled: Boolean(saleId),
+    enabled: Boolean(currentStudio && saleId),
   });
 
   React.useEffect(() => {

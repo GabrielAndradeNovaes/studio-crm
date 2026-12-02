@@ -68,7 +68,9 @@ export type AuditAction =
   | "DEPOSIT_REFUNDED"
   | "COMMISSION_PAYOUT"
   | "PASSWORD_RESET"
-  | "PASSWORD_CHANGED";
+  | "PASSWORD_CHANGED"
+  | "TEAM_INVITED"
+  | "INVITATION_ACCEPTED";
 
 export interface AuthenticatedUserSummary {
   id: string;
@@ -128,6 +130,7 @@ export interface PaymentMethodConfig {
 }
 
 export interface TeamMemberOwner {
+  status?: "ACTIVE";
   membership_id: string;
   studio_id: string;
   user_id: string;
@@ -138,6 +141,37 @@ export interface TeamMemberOwner {
   commission_product_pct: string;
   is_active: boolean;
   created_at: string;
+}
+
+export interface StudioInvitationRecord {
+  status: "INVITED";
+  invitation_id: string;
+  studio_id: string;
+  invited_name: string;
+  email: string;
+  role: StudioRole;
+  commission_service_pct: string;
+  commission_product_pct: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  message: string;
+}
+
+export interface PublicInvitationViewData {
+  studio_name: string;
+  role: StudioRole;
+  masked_email: string;
+  invited_name: string;
+  expires_at: string;
+}
+
+export interface AcceptInvitationResult {
+  message: string;
+  studio_id: string;
+  studio_name: string;
+  role: StudioRole;
 }
 
 export interface TeamMemberDirectory {
@@ -279,6 +313,9 @@ export interface AnamnesisRecordSummary {
   template_version: number;
   module: string;
   guardian_signed_name: string | null;
+  client_birth_date_snapshot?: string | null;
+  is_minor_snapshot?: boolean;
+  requires_new_guardian_consent?: boolean;
   consent_accepted: boolean;
   consent_accepted_at: string | null;
   created_by: string | null;

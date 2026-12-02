@@ -24,17 +24,25 @@ async def ensure_superadmin(
     normalized_email = email.strip().lower()
     existing = await get_user_by_email(session, normalized_email)
     if existing is not None:
-        changed = False
         if not existing.is_superadmin:
-            existing.is_superadmin = True
-            changed = True
+            raise RuntimeError(
+                f"Conflito de segurança: o e-mail '{normalized_email}' já pertence a uma conta comum "
+                "(is_superadmin=False). Promova manualmente apenas após auditoria explícita ou utilize um e-mail exclusivo."
+            )
         if not existing.is_active:
             existing.is_active = True
-            changed = True
-        if changed:
             await session.commit()
             await session.refresh(existing)
         return existing, False
+
+    if (
+        len(password) < 8
+        or not any(ch.isalpha() for ch in password)
+        or not any(ch.isdigit() for ch in password)
+    ):
+        raise ValueError(
+            "A senha do SuperAdmin deve possuir ao menos 8 caracteres, incluindo letras e números."
+        )
 
     user = User(
         name=name.strip(),

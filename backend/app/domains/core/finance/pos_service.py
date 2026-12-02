@@ -332,17 +332,31 @@ async def checkout_pos_sale(
                 )
 
         if item_in.item_kind == SaleItemKind.PIERCING_PRODUCT:
-            if item_in.product_id is None:
+            if item_in.product_id is None or item_in.service_id is not None:
                 raise DomainValidationError(
-                    detail="Informe o product_id para itens do tipo PIERCING_PRODUCT.",
-                    code="PRODUCT_ID_REQUIRED",
+                    detail=(
+                        "Itens do tipo PIERCING_PRODUCT exigem product_id preenchido "
+                        "e service_id nulo."
+                    ),
+                    code="INVALID_SALE_ITEM_REFERENCES",
                 )
             qty_needed_by_product[item_in.product_id] += item_in.quantity
         elif item_in.item_kind == SaleItemKind.PIERCING_SERVICE:
-            if item_in.service_id is None:
+            if item_in.service_id is None or item_in.product_id is not None:
                 raise DomainValidationError(
-                    detail="Informe o service_id para itens do tipo PIERCING_SERVICE.",
-                    code="SERVICE_ID_REQUIRED",
+                    detail=(
+                        "Itens do tipo PIERCING_SERVICE exigem service_id preenchido "
+                        "e product_id nulo."
+                    ),
+                    code="INVALID_SALE_ITEM_REFERENCES",
+                )
+        elif item_in.item_kind == SaleItemKind.TATTOO_SESSION:
+            if item_in.service_id is not None or item_in.product_id is not None:
+                raise DomainValidationError(
+                    detail=(
+                        "Itens do tipo TATTOO_SESSION não permitem service_id nem product_id."
+                    ),
+                    code="INVALID_SALE_ITEM_REFERENCES",
                 )
 
     locked_products: dict[uuid.UUID, PiercingProduct] = {}
@@ -694,6 +708,27 @@ async def checkout_pos_sale(
             ).scalars().all()
         prof_names_map = {u.id: u.name for u in u_rows}
 
+    # Pré-aloca taxas de pagamento por item ajustando centavo residual no último item positivo
+    allocated_fees_by_item: dict[uuid.UUID, Decimal] = {}
+    positive_items = [si for si in saved_items if si.total_item_amount > ZERO]
+    if (
+        tenant.commission_deducts_payment_fee
+        and effective_sale_revenue > ZERO
+        and total_sale_fees > ZERO
+        and positive_items
+    ):
+        allocated_fee_running = ZERO
+        for pos_idx, si_pos in enumerate(positive_items):
+            if pos_idx == len(positive_items) - 1:
+                item_fee = money(total_sale_fees - allocated_fee_running)
+            else:
+                item_fee = money(
+                    (total_sale_fees * si_pos.total_item_amount)
+                    / effective_sale_revenue
+                )
+                allocated_fee_running = money(allocated_fee_running + item_fee)
+            allocated_fees_by_item[si_pos.id] = max(ZERO, item_fee)
+
     for si in saved_items:
         if si.professional_id is None:
             continue
@@ -719,17 +754,8 @@ async def checkout_pos_sale(
             si.commission_amount = ZERO
             continue
 
-        if (
-            tenant.commission_deducts_payment_fee
-            and effective_sale_revenue > ZERO
-            and total_sale_fees > ZERO
-        ):
-            allocated_fee = money(
-                (total_sale_fees * si.total_item_amount) / effective_sale_revenue
-            )
-            base_amt = max(ZERO, money(si.total_item_amount - allocated_fee))
-        else:
-            base_amt = si.total_item_amount
+        allocated_fee = allocated_fees_by_item.get(si.id, ZERO)
+        base_amt = max(ZERO, money(si.total_item_amount - allocated_fee))
 
         comm_amt = money((base_amt * pct) / HUNDRED)
         si.commission_amount = comm_amt

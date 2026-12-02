@@ -32,6 +32,8 @@ const ACTION_META: Record<
   UPDATE: { label: "Atualização", tone: "neutral" },
   LOGIN: { label: "Login", tone: "neutral" },
   SWITCH_STUDIO: { label: "Troca de Estúdio", tone: "neutral" },
+  TEAM_INVITED: { label: "Convite de Equipe", tone: "info" },
+  INVITATION_ACCEPTED: { label: "Aceite de Convite", tone: "success" },
 };
 
 const PAGE_LIMIT = 50;
@@ -64,6 +66,7 @@ export function AuditLogsPage() {
     queryKey: [
       "audit-logs",
       currentStudio?.studio_id,
+      currentStudio?.role,
       actionFilter,
       entityFilter,
       actorFilter,

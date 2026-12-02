@@ -11,6 +11,7 @@ from app.domains.core.clients.router import router as clients_router
 from app.domains.core.finance.router import router as finance_router
 from app.domains.core.studios.admin_router import router as admin_studios_router
 from app.domains.core.studios.router import router as studios_router
+from app.domains.core.users.public_router import router as public_invitations_router
 from app.domains.core.users.router import router as team_router
 from app.domains.piercing.router import router as piercing_router
 from app.domains.tattoo.router import router as tattoo_router
@@ -20,6 +21,7 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(studios_router)
 api_v1_router.include_router(admin_studios_router)
 api_v1_router.include_router(team_router)
+api_v1_router.include_router(public_invitations_router)
 api_v1_router.include_router(clients_router)
 api_v1_router.include_router(appointments_router)
 api_v1_router.include_router(anamnesis_router)

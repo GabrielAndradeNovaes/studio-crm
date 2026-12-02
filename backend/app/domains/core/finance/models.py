@@ -111,6 +111,13 @@ class Sale(UUIDPrimaryKeyMixin, TenantModelMixin, TimestampMixin, Base):
     refund_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
+SALE_ITEM_KIND_TARGET_EXCLUSIVE_CHECK = (
+    "(item_kind = 'PIERCING_SERVICE' AND service_id IS NOT NULL AND product_id IS NULL) "
+    "OR (item_kind = 'PIERCING_PRODUCT' AND product_id IS NOT NULL AND service_id IS NULL) "
+    "OR (item_kind = 'TATTOO_SESSION' AND service_id IS NULL AND product_id IS NULL)"
+)
+
+
 class SaleItem(UUIDPrimaryKeyMixin, TenantModelMixin, Base):
     __tablename__ = "sale_items"
     __table_args__ = (
@@ -120,6 +127,10 @@ class SaleItem(UUIDPrimaryKeyMixin, TenantModelMixin, Base):
         CheckConstraint("unit_cost_snapshot >= 0", name="unit_cost_non_negative"),
         CheckConstraint("discount_amount >= 0", name="item_discount_non_negative"),
         CheckConstraint("total_item_amount >= 0", name="total_item_non_negative"),
+        CheckConstraint(
+            SALE_ITEM_KIND_TARGET_EXCLUSIVE_CHECK,
+            name="kind_target_exclusive",
+        ),
     )
 
     sale_id: Mapped[uuid.UUID] = mapped_column(

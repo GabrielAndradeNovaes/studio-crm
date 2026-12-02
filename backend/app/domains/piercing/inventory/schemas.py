@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.enums import InventoryMovementType, PiercingItemType
 from app.core.exceptions import DomainValidationError
+from app.core.money import MoneyAmount, StockDeltaInt, StockLevelInt
 
 
 def _clean_optional_str(value: str | None) -> str | None:
@@ -28,11 +29,11 @@ class PiercingProductCreateRequest(BaseModel):
     gauge_thickness: str | None = Field(default=None, max_length=32)
     length_diameter: str | None = Field(default=None, max_length=32)
 
-    cost_price: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
-    sale_price: Decimal = Field(..., ge=Decimal("0.00"))
-    initial_stock: int = Field(default=0, ge=0)
+    cost_price: MoneyAmount = Decimal("0.00")
+    sale_price: MoneyAmount
+    initial_stock: StockLevelInt = 0
     initial_movement_type: Literal["IN_PURCHASE", "ADJUSTMENT"] = "IN_PURCHASE"
-    min_stock_alert: int = Field(default=1, ge=0)
+    min_stock_alert: StockLevelInt = 1
     is_active: bool = True
 
     @field_validator(
@@ -58,9 +59,9 @@ class PiercingProductUpdateRequest(BaseModel):
     threading_type: str | None = Field(default=None, max_length=60)
     gauge_thickness: str | None = Field(default=None, max_length=32)
     length_diameter: str | None = Field(default=None, max_length=32)
-    cost_price: Decimal | None = Field(default=None, ge=Decimal("0.00"))
-    sale_price: Decimal | None = Field(default=None, ge=Decimal("0.00"))
-    min_stock_alert: int | None = Field(default=None, ge=0)
+    cost_price: MoneyAmount | None = None
+    sale_price: MoneyAmount | None = None
+    min_stock_alert: StockLevelInt | None = None
     is_active: bool | None = None
 
     @model_validator(mode="before")
@@ -92,13 +93,12 @@ class PiercingProductUpdateRequest(BaseModel):
 
 class InventoryMovementCreateRequest(BaseModel):
     movement_type: InventoryMovementType
-    quantity_delta: int = Field(
+    quantity_delta: StockDeltaInt = Field(
         ...,
         description="Positivo para entradas (IN_PURCHASE/RETURN_REFUND) e positivo ou negativo para ADJUSTMENT.",
     )
-    unit_cost: Decimal | None = Field(
+    unit_cost: MoneyAmount | None = Field(
         default=None,
-        ge=Decimal("0.00"),
         description="Custo unitário opcional para atualizar o preço de custo em entradas de compra.",
     )
     reason: str = Field(..., min_length=2, max_length=255)

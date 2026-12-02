@@ -265,6 +265,7 @@ export function CommissionsPage() {
     queryKey: [
       "finance-commissions",
       currentStudio?.studio_id,
+      currentStudio?.role,
       profFilter,
       statusFilter,
       dateFrom,
@@ -287,6 +288,7 @@ export function CommissionsPage() {
     queryKey: [
       "finance-my-commissions",
       currentStudio?.studio_id,
+      currentStudio?.role,
       dateFrom,
       dateTo,
     ],
@@ -334,19 +336,66 @@ export function CommissionsPage() {
     0
   );
 
+  const hasSelectedPositiveForProf = (profId: string): boolean =>
+    selectedRecords.some(
+      (c) => c.professional_id === profId && Number(c.commission_amount) > 0
+    );
+
   const toggleSelect = (item: CommissionItemRecord) => {
     if (item.status !== "PENDING") return;
+    const isItemNegative = Number(item.commission_amount) < 0;
+
     setSelectedIds((prev) => {
-      if (prev.includes(item.id)) {
+      const mandatoryNegativeIds = ownerItems
+        .filter(
+          (c) =>
+            c.status === "PENDING" &&
+            c.professional_id === item.professional_id &&
+            Number(c.commission_amount) < 0
+        )
+        .map((c) => c.id);
+
+      // Se é um ajuste negativo e já há comissões positivas selecionadas deste profissional, mantém travado
+      if (isItemNegative && prev.includes(item.id)) {
+        const otherPositivesStillSelected = ownerItems.some(
+          (c) =>
+            prev.includes(c.id) &&
+            c.professional_id === item.professional_id &&
+            Number(c.commission_amount) > 0
+        );
+        if (otherPositivesStillSelected) {
+          return prev;
+        }
         return prev.filter((id) => id !== item.id);
       }
-      if (
-        selectedRecords.length > 0 &&
-        selectedRecords[0].professional_id !== item.professional_id
-      ) {
-        return [item.id];
+
+      if (prev.includes(item.id)) {
+        const remaining = prev.filter((id) => id !== item.id);
+        const anyPositiveRemaining = ownerItems.some(
+          (c) =>
+            remaining.includes(c.id) &&
+            c.professional_id === item.professional_id &&
+            Number(c.commission_amount) > 0
+        );
+        // Se desmarcou o último item positivo do profissional, limpa os ajustes negativos auto-incluídos
+        if (!anyPositiveRemaining) {
+          return remaining.filter((id) => !mandatoryNegativeIds.includes(id));
+        }
+        return remaining;
       }
-      return [...prev, item.id];
+
+      const switchingProfessional =
+        selectedRecords.length > 0 &&
+        selectedRecords[0].professional_id !== item.professional_id;
+      const baseSelection = switchingProfessional ? [] : prev;
+
+      const merged = new Set<string>([...baseSelection, item.id]);
+      if (!isItemNegative) {
+        for (const negId of mandatoryNegativeIds) {
+          merged.add(negId);
+        }
+      }
+      return Array.from(merged);
     });
   };
 
@@ -839,14 +888,31 @@ export function CommissionsPage() {
                               id={`chk-comm-${item.id}`}
                               type="checkbox"
                               checked={checked}
+                              disabled={
+                                isNegative &&
+                                checked &&
+                                hasSelectedPositiveForProf(item.professional_id)
+                              }
+                              title={
+                                isNegative &&
+                                checked &&
+                                hasSelectedPositiveForProf(item.professional_id)
+                                  ? "Ajuste compensatório negativo obrigatório ao liquidar comissões deste profissional"
+                                  : undefined
+                              }
                               onChange={() => toggleSelect(item)}
-                              className="h-4 w-4 rounded border-input"
+                              className="h-4 w-4 rounded border-input disabled:cursor-not-allowed disabled:opacity-70"
                             />
                             <label
                               htmlFor={`chk-comm-${item.id}`}
                               className="cursor-pointer"
                             >
                               {item.description}
+                              {isNegative && (
+                                <span className="ml-1.5 text-[11px] font-normal text-red-700">
+                                  (compensação obrigatória)
+                                </span>
+                              )}
                             </label>
                           </>
                         ) : (

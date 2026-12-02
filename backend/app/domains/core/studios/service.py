@@ -20,7 +20,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.core.rbac import AuthenticatedPrincipal, TenantContext
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password_async, verify_password_async
 from app.core.timezone import utcnow
 from app.domains.core.anamnesis.service import ensure_default_piercing_template
 from app.domains.core.studios.models import PaymentMethodConfig, Studio
@@ -108,7 +108,9 @@ async def onboard_studio_public(
     owner_email = payload.owner_email.strip().lower()
     existing_user = await get_user_by_email(session, owner_email)
     if existing_user is not None:
-        if not verify_password(payload.owner_password, existing_user.password_hash):
+        if not await verify_password_async(
+            payload.owner_password, existing_user.password_hash
+        ):
             raise ConflictError(
                 detail="Este e-mail já está cadastrado. Para criar uma nova filial/estúdio com ele, informe sua senha atual.",
                 code="EMAIL_ALREADY_EXISTS",
@@ -118,7 +120,7 @@ async def onboard_studio_public(
         owner_user = User(
             name=payload.owner_name.strip(),
             email=owner_email,
-            password_hash=hash_password(payload.owner_password),
+            password_hash=await hash_password_async(payload.owner_password),
             is_superadmin=False,
             is_active=True,
         )
@@ -192,7 +194,7 @@ async def create_studio_by_superadmin(
         owner_user = User(
             name=payload.owner_name.strip(),
             email=owner_email,
-            password_hash=hash_password(payload.owner_password),
+            password_hash=await hash_password_async(payload.owner_password),
             is_superadmin=False,
             is_active=True,
         )

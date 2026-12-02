@@ -91,6 +91,13 @@ async def get_current_principal(
     if user is None:
         raise UnauthorizedError(detail="Usuário inativo ou inexistente.", code="USER_INACTIVE")
 
+    token_sv = payload.get("sv")
+    if token_sv != user.session_version:
+        raise UnauthorizedError(
+            detail="Sessão revogada. Faça login novamente.",
+            code="SESSION_REVOKED",
+        )
+
     return AuthenticatedPrincipal(
         user_id=user.id,
         email=user.email,

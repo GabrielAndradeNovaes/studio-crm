@@ -15,6 +15,9 @@ from app.core.rbac import TenantContext
 from app.core.tenancy import bypass_tenant_filter
 from app.core.timezone import today_in_studio_timezone, utcnow
 from app.domains.core.appointments.repository import AppointmentRepository
+from app.domains.core.appointments.service import (
+    _assert_minor_client_ready_for_attendance,
+)
 from app.domains.core.clients.models import Client
 from app.domains.core.clients.repository import ClientRepository
 from app.domains.core.users.models import User
@@ -183,6 +186,9 @@ async def create_piercing_procedure(
     client = await client_repo.get_by_id_or_404(
         payload.client_id, detail="Cliente não encontrado."
     )
+    _assert_minor_client_ready_for_attendance(
+        client, studio_timezone=tenant.timezone
+    )
 
     if payload.appointment_id is not None:
         appt_repo = AppointmentRepository(session, tenant.studio_id)
@@ -193,6 +199,14 @@ async def create_piercing_procedure(
             raise DomainValidationError(
                 detail="Agendamento não pertence ao cliente selecionado.",
                 code="APPOINTMENT_CLIENT_MISMATCH",
+            )
+        if (
+            tenant.role == StudioRole.PROFESSIONAL
+            and appt.professional_id != tenant.user_id
+        ):
+            raise ForbiddenError(
+                detail="Profissionais só podem vincular procedimentos aos próprios agendamentos.",
+                code="PROFESSIONAL_OWN_SCHEDULE_ONLY",
             )
 
     svc_repo = PiercingServiceRepository(session, tenant.studio_id)

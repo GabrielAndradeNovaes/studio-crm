@@ -58,7 +58,10 @@ export async function silentRefreshSession(): Promise<AuthSessionResponse | null
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: "POST",
         credentials: "include",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "StudioFlow",
+        },
       });
       if (!res.ok) {
         inMemoryAccessToken = null;
@@ -87,6 +90,7 @@ export async function apiFetch<T>(
   const { skipAuthRefresh = false, headers, ...rest } = options;
   const reqHeaders = new Headers(headers);
   reqHeaders.set("Accept", "application/json");
+  reqHeaders.set("X-Requested-With", "StudioFlow");
   if (rest.body && !reqHeaders.has("Content-Type")) {
     reqHeaders.set("Content-Type", "application/json");
   }

@@ -1,10 +1,42 @@
 from __future__ import annotations
 
+import re
 import uuid
-from datetime import datetime
-from typing import Any, Literal
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+_BASE64_PNG_RE = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=\s]{8,}$")
+_NOMINAL_SIG_PREFIX = "ASSINATURA NOMINAL: "
+
+
+def _validate_signature_payload(value: str) -> str:
+    cleaned = value.strip()
+    if cleaned.startswith("data:image/png;base64,"):
+        if not _BASE64_PNG_RE.match(cleaned):
+            raise ValueError(
+                "Assinatura gráfica inválida: esperado payload PNG em base64 íntegro."
+            )
+        return cleaned
+    if cleaned.startswith(_NOMINAL_SIG_PREFIX):
+        signer_name = cleaned[len(_NOMINAL_SIG_PREFIX) :].strip()
+        if len(signer_name) < 2:
+            raise ValueError(
+                "Informe o nome completo válido na assinatura nominal."
+            )
+        return f"{_NOMINAL_SIG_PREFIX}{signer_name}"
+    raise ValueError(
+        "Formato de signature_payload inválido. Utilize o quadro de assinatura (PNG base64) "
+        "ou o prefixo 'ASSINATURA NOMINAL: <nome>'."
+    )
+
+
+SignaturePayloadStr = Annotated[
+    str,
+    Field(min_length=10, max_length=250_000),
+    AfterValidator(_validate_signature_payload),
+]
 
 
 class AnamnesisFieldDefinition(BaseModel):
@@ -19,7 +51,9 @@ class AnamnesisFieldDefinition(BaseModel):
 class AnamnesisTemplateUpsertRequest(BaseModel):
     module: str = Field(default="piercing", max_length=30)
     title: str = Field(..., min_length=3, max_length=180)
-    fields_schema: list[AnamnesisFieldDefinition] = Field(..., min_length=1)
+    fields_schema: list[AnamnesisFieldDefinition] = Field(
+        ..., min_length=1, max_length=100
+    )
     consent_text: str = Field(..., min_length=20, max_length=10000)
 
 
@@ -46,7 +80,7 @@ class AnamnesisRecordCreateRequest(BaseModel):
     answers: dict[str, Any]
     guardian_signed_name: str | None = Field(default=None, max_length=160)
     consent_accepted: bool = True
-    signature_payload: str = Field(..., min_length=2, max_length=250000)
+    signature_payload: SignaturePayloadStr
 
 
 class AnamnesisRecordSummaryResponse(BaseModel):
@@ -61,6 +95,9 @@ class AnamnesisRecordSummaryResponse(BaseModel):
     template_version: int
     module: str
     guardian_signed_name: str | None
+    client_birth_date_snapshot: date | None = None
+    is_minor_snapshot: bool = False
+    requires_new_guardian_consent: bool = False
     consent_accepted: bool
     consent_accepted_at: datetime | None
     created_by: uuid.UUID | None
@@ -115,7 +152,7 @@ class PublicAnamnesisSubmitRequest(BaseModel):
     answers: dict[str, Any]
     guardian_signed_name: str | None = Field(default=None, max_length=160)
     consent_accepted: bool
-    signature_payload: str = Field(..., min_length=2, max_length=250000)
+    signature_payload: SignaturePayloadStr
 
 
 class PublicAnamnesisSubmittedResponse(BaseModel):

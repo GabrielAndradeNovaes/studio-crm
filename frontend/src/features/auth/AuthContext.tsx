@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, setAccessToken, silentRefreshSession } from "@/lib/api";
 import type {
   AuthenticatedUserSummary,
@@ -25,6 +26,7 @@ interface AuthContextValue {
 const AuthContext = React.createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [isBootstrapping, setIsBootstrapping] = React.useState(true);
   const [requiresStudioSelection, setRequiresStudioSelection] = React.useState(false);
   const [selectionToken, setSelectionToken] = React.useState<string | null>(null);
@@ -57,7 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setCurrentStudio(null);
     setAvailableStudios([]);
-  }, []);
+    queryClient.clear();
+  }, [queryClient]);
 
   React.useEffect(() => {
     let mounted = true;
@@ -77,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = React.useCallback(
     async (email: string, password: string) => {
+      queryClient.clear();
       const data = await apiFetch<AuthSessionResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
@@ -85,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       applySession(data);
       return data;
     },
-    [applySession]
+    [applySession, queryClient]
   );
 
   const selectStudio = React.useCallback(
@@ -93,6 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!selectionToken) {
         throw new Error("Sessão de seleção expirada. Faça login novamente.");
       }
+      queryClient.clear();
       const data = await apiFetch<AuthSessionResponse>("/auth/select-studio", {
         method: "POST",
         body: JSON.stringify({
@@ -104,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       applySession(data);
       return data;
     },
-    [selectionToken, applySession]
+    [selectionToken, applySession, queryClient]
   );
 
   const switchStudio = React.useCallback(
@@ -113,10 +118,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         body: JSON.stringify({ studio_id: studioId }),
       });
+      queryClient.clear();
       applySession(data);
       return data;
     },
-    [applySession]
+    [applySession, queryClient]
   );
 
   const reloadSession = React.useCallback(async () => {
