@@ -44,7 +44,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: ${BACKEND_MEM_LIMIT:-512m}
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
     env_file:
       - path: ${ENV_FILE:-.env.prod}
         required: false

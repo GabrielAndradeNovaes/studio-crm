@@ -27,6 +27,9 @@ export function AcceptInvitationPage() {
   const [acceptedResult, setAcceptedResult] =
     React.useState<AcceptInvitationResult | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [forcePasswordAuth, setForcePasswordAuth] = React.useState(false);
+
+  const shouldUseSessionAuth = isAuthenticated && !forcePasswordAuth;
 
   const inviteQuery = useQuery({
     queryKey: ["public-invitation-view", token],
@@ -51,7 +54,7 @@ export function AcceptInvitationPage() {
     setIsSubmitting(true);
 
     try {
-      const payload = isAuthenticated
+      const payload = shouldUseSessionAuth
         ? {}
         : mode === "existing_account"
           ? { current_password: currentPassword }
@@ -62,16 +65,17 @@ export function AcceptInvitationPage() {
         {
           method: "POST",
           body: JSON.stringify(payload),
-          skipAuthRefresh: !isAuthenticated,
+          skipAuthRefresh: !shouldUseSessionAuth,
         }
       );
       setAcceptedResult(res);
-      if (isAuthenticated) {
+      if (shouldUseSessionAuth) {
         await reloadSession();
       }
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === "AUTH_REQUIRED_FOR_EXISTING_USER") {
+          setForcePasswordAuth(true);
           setMode("existing_account");
         }
         setSubmitError(err.detail);
@@ -154,10 +158,10 @@ export function AcceptInvitationPage() {
             </div>
             <p className="text-sm">{acceptedResult.message}</p>
             <Button
-              onClick={() => navigate(isAuthenticated ? "/" : "/login")}
+              onClick={() => navigate(shouldUseSessionAuth ? "/" : "/login")}
               className="w-full"
             >
-              {isAuthenticated ? "Acessar painel do estúdio" : "Fazer login agora"}
+              {shouldUseSessionAuth ? "Acessar painel do estúdio" : "Fazer login agora"}
             </Button>
           </div>
         )}
@@ -186,7 +190,7 @@ export function AcceptInvitationPage() {
               </div>
             )}
 
-            {isAuthenticated && user ? (
+            {shouldUseSessionAuth && user ? (
               <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
                 <p className="font-medium text-foreground">
                   Sessão autenticada como <strong>{user.email}</strong>

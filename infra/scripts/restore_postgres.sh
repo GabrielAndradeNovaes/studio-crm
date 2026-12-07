@@ -93,6 +93,23 @@ docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T db \
 echo "[restore] Reiniciando container 'backend'..."
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d backend
 
+echo "[restore] Aguardando healthcheck /health/ready da API após restauração..."
+READY_OK=0
+for attempt in $(seq 1 30); do
+  if docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T backend \
+    python -c "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4); sys.exit(0 if r.status == 200 else 1)" >/dev/null 2>&1; then
+    READY_OK=1
+    echo "[restore] /health/ready respondeu 200 OK na tentativa ${attempt}."
+    break
+  fi
+  sleep 2
+done
+
+if [[ "$READY_OK" -ne 1 ]]; then
+  echo "[restore] ERRO: /health/ready não estabilizou em 60 segundos após restauração. Verifique 'docker compose -f $COMPOSE_FILE logs backend'." >&2
+  exit 1
+fi
+
 echo "[restore] Checando revisão Alembic e contagem pós-restauração..."
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T backend alembic current
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T db \

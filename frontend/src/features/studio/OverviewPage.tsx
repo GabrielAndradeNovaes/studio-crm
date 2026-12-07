@@ -82,7 +82,11 @@ export function OverviewPage() {
   });
 
   const { data: lowStockProducts } = useQuery({
-    queryKey: ["piercing-low-stock", currentStudio?.studio_id],
+    queryKey: [
+      "piercing-low-stock",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () =>
       apiFetch<PiercingProductItem[]>("/piercing/products?low_stock_only=true"),
     enabled: Boolean(currentStudio && hasPiercing),

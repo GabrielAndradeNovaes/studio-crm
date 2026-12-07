@@ -5,6 +5,21 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.5.1] - 2026-12-07 — Ajustes Finais Pós-Reauditoria Pré-Produção
+
+### Segurança, Estabilidade & Operação
+- **Concorrência Argon2id e Dimensionamento de RAM (`backend/app/core/security.py`, `docker-compose.prod.yml`, `.env.prod.example`):**
+  - Adicionado semáforo `_ARGON2_SEMAPHORE = asyncio.Semaphore(2)` por worker em `hash_password_async` e `verify_password_async` para limitar picos paralelos de memória C do Argon2id, com teste de regressão concorrente em `backend/tests/security/test_phase65_appsec_remediation.py`.
+  - Elevado o limite padrão de memória do container `backend` (`BACKEND_MEM_LIMIT`) de `512m` para `1g` em `docker-compose.prod.yml` e `.env.prod.example`.
+- **Resiliência de Aceite de Convite e Cache Frontend (`AcceptInvitationPage.tsx`, `OverviewPage.tsx`):**
+  - Adicionado fallback `forcePasswordAuth` (`shouldUseSessionAuth = isAuthenticated && !forcePasswordAuth`) na tela `/aceitar-convite` para permitir autenticação por senha atual caso a sessão em memória do navegador esteja expirada (`AUTH_REQUIRED_FOR_EXISTING_USER`).
+  - Incluído `currentStudio?.role` na `queryKey` de `piercing-low-stock` em `OverviewPage.tsx` para consistência total de cache por papel RBAC.
+- **Scripts Operacionais (`infra/scripts/restore_postgres.sh`, `infra/scripts/deploy.sh`):**
+  - `restore_postgres.sh` agora aguarda `/health/ready` retornar `200 OK` antes de executar `alembic current`.
+  - `deploy.sh` alinhou `read_env_var` com `backup_postgres.sh`, removendo aspas simples/duplas externas antes de validar variáveis obrigatórias vazias.
+
+---
+
 ## [1.5.0] - 2026-12-02 — Fase 6.5: Remediação Completa da Auditoria AppSec & Integridade Financeira
 
 ### Segurança & Integridade

@@ -21,6 +21,8 @@ from app.core.timezone import utcnow
 password_hasher = PasswordHash((Argon2Hasher(),))
 # Hash Argon2id pré-calculado para mitigação de timing-attack quando e-mail não existe
 _DUMMY_PASSWORD_HASH = password_hasher.hash("dummy_constant_time_mitigation_password")
+# Limita operações Argon2id paralelas por worker (~64 MiB cada) para evitar OOM sob rajadas
+_ARGON2_SEMAPHORE = asyncio.Semaphore(2)
 
 
 def hash_password(plain_password: str) -> str:
@@ -28,8 +30,9 @@ def hash_password(plain_password: str) -> str:
 
 
 async def hash_password_async(plain_password: str) -> str:
-    """Executa Argon2id fora do event loop principal para evitar bloqueio sob carga."""
-    return await asyncio.to_thread(hash_password, plain_password)
+    """Executa Argon2id fora do event loop principal com concorrência limitada por worker."""
+    async with _ARGON2_SEMAPHORE:
+        return await asyncio.to_thread(hash_password, plain_password)
 
 
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
@@ -42,8 +45,9 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
 async def verify_password_async(
     plain_password: str, hashed_password: str | None
 ) -> bool:
-    """Verifica senha com Argon2id em worker thread sem bloquear o event loop."""
-    return await asyncio.to_thread(verify_password, plain_password, hashed_password)
+    """Verifica senha com Argon2id em worker thread com concorrência limitada por worker."""
+    async with _ARGON2_SEMAPHORE:
+        return await asyncio.to_thread(verify_password, plain_password, hashed_password)
 
 
 def assert_request_origin_allowed(request: Request) -> None:

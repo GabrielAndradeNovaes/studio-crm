@@ -1015,3 +1015,63 @@ async def test_alto06_medio05_rate_limiter_pruning_postgres_backend_and_prod_har
         monkeypatch.delenv("CORS_ORIGINS", raising=False)
         monkeypatch.delenv("AUTO_SEED_SUPERADMIN", raising=False)
         get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_argon2_semaphore_limits_concurrent_operations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Garante que _ARGON2_SEMAPHORE limita em no máximo 2 operações Argon2id paralelas por worker."""
+    import asyncio
+    import threading
+    import time
+
+    from app.core import security
+
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+
+    def _spy_hash(plain: str) -> str:
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            time.sleep(0.04)
+            return f"hashed:{plain}"
+        finally:
+            with lock:
+                active -= 1
+
+    def _spy_verify(plain: str, hashed: str | None) -> bool:
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            time.sleep(0.04)
+            return hashed == f"hashed:{plain}"
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(security, "hash_password", _spy_hash)
+    monkeypatch.setattr(security, "verify_password", _spy_verify)
+
+    hashes = await asyncio.gather(
+        *(security.hash_password_async(f"Pw!{i}abc123") for i in range(6))
+    )
+    assert len(hashes) == 6
+    assert peak <= 2
+    assert peak >= 2
+
+    verifications = await asyncio.gather(
+        *(
+            security.verify_password_async(f"Pw!{i}abc123", hashes[i])
+            for i in range(6)
+        )
+    )
+    assert all(verifications)
+    assert peak <= 2
+

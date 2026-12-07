@@ -12,14 +12,28 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-# Validação rápida sem `source` de que chaves críticas existem no arquivo .env
+# Leitura segura de chaves KEY=VALUE sem `source`/`eval` (remove aspas externas antes de validar vazio)
 read_env_var() {
   local var_name="$1"
+  local default_val="${2:-}"
   local raw_line
   raw_line="$(grep -E "^[[:space:]]*${var_name}=" "$ENV_FILE" | tail -n 1 || true)"
+  if [[ -z "$raw_line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
   local val="${raw_line#*=}"
   val="${val%$'\r'}"
-  printf '%s' "$val"
+  if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+    val="${BASH_REMATCH[1]}"
+  elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+    val="${BASH_REMATCH[1]}"
+  fi
+  if [[ -z "$val" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$val"
+  fi
 }
 
 for required_key in APP_DOMAIN POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY CORS_ORIGINS FRONTEND_BASE_URL; do
