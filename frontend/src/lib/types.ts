@@ -14,6 +14,56 @@ export type PiercingServiceCategory =
   | "REINSERTION"
   | "DOWNSIZE"
   | "OTHER";
+export type BodyRegion =
+  | "EAR"
+  | "NOSE"
+  | "LIP"
+  | "NAVEL"
+  | "EYEBROW"
+  | "TONGUE"
+  | "SURFACE_MICRODERMAL"
+  | "INTIMATE"
+  | "OTHER";
+export type MarketingTemplateCategory =
+  | "PROMOTION"
+  | "REACTIVATION"
+  | "BIRTHDAY"
+  | "ANNOUNCEMENT";
+export type WhatsAppProviderCode =
+  | "ASSISTED_LINK"
+  | "META_CLOUD_API"
+  | "EVOLUTION_API";
+export type MarketingCampaignStatus =
+  | "DRAFT"
+  | "ACTIVE"
+  | "COMPLETED"
+  | "CANCELLED";
+export type MarketingRecipientStatus =
+  | "PENDING"
+  | "SENT"
+  | "FAILED"
+  | "SKIPPED"
+  | "OPTED_OUT";
+
+export const BODY_REGION_OPTIONS: Array<{ value: BodyRegion; label: string }> =
+  [
+    { value: "EAR", label: "Orelha" },
+    { value: "NOSE", label: "Nariz" },
+    { value: "LIP", label: "Boca / Lábio" },
+    { value: "NAVEL", label: "Umbigo" },
+    { value: "EYEBROW", label: "Sobrancelha" },
+    { value: "TONGUE", label: "Língua" },
+    { value: "SURFACE_MICRODERMAL", label: "Surface / Microdermal" },
+    { value: "INTIMATE", label: "Íntimo" },
+    { value: "OTHER", label: "Outro" },
+  ];
+
+export function getBodyRegionLabel(region?: BodyRegion | null): string | null {
+  if (!region) return null;
+  return (
+    BODY_REGION_OPTIONS.find((opt) => opt.value === region)?.label || region
+  );
+}
 export type CommissionRuleTargetType =
   | "SERVICE"
   | "SERVICE_CATEGORY"
@@ -70,7 +120,11 @@ export type AuditAction =
   | "PASSWORD_RESET"
   | "PASSWORD_CHANGED"
   | "TEAM_INVITED"
-  | "INVITATION_ACCEPTED";
+  | "INVITATION_ACCEPTED"
+  | "MARKETING_OPT_IN"
+  | "MARKETING_OPT_OUT"
+  | "CAMPAIGN_CREATED"
+  | "CAMPAIGN_CANCELLED";
 
 export interface AuthenticatedUserSummary {
   id: string;
@@ -201,6 +255,9 @@ export interface ClientRecord {
   guardian_cpf: string | null;
   guardian_whatsapp: string | null;
   guardian_relationship: string | null;
+  marketing_opt_in: boolean;
+  marketing_opt_in_at: string | null;
+  marketing_opt_out_at: string | null;
   created_by: string | null;
   updated_by: string | null;
   created_at: string;
@@ -213,6 +270,7 @@ export interface PiercingServiceItem {
   name: string;
   service_category: PiercingServiceCategory;
   anatomical_site: string;
+  body_region?: BodyRegion | null;
   duration_minutes: number;
   base_price: string;
   return_days_downsize: number | null;
@@ -368,6 +426,7 @@ export interface PiercingProcedureItem {
   service_name: string;
   jewelry_product_id: string | null;
   jewelry_name: string | null;
+  body_region?: BodyRegion | null;
   anatomical_site_detail: string;
   sterilization_lot: string | null;
   healing_notes: string | null;
@@ -649,4 +708,95 @@ export interface AuditLogPage {
   limit: number;
   timezone: string;
   items: AuditLogItem[];
+}
+
+export interface MarketingTemplateItem {
+  id: string;
+  studio_id: string;
+  name: string;
+  category: MarketingTemplateCategory;
+  message_body: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AudienceFilterPayload {
+  body_regions?: BodyRegion[] | null;
+  service_ids?: string[] | null;
+  service_categories?: PiercingServiceCategory[] | null;
+  product_ids?: string[] | null;
+  performed_within_days?: number | null;
+  inactive_for_days?: number | null;
+  birthday_month?: number | null;
+  min_total_spent?: string | null;
+  exclude_contacted_within_days?: number;
+  excluded_client_ids?: string[] | null;
+}
+
+export interface AudienceEligibleClient {
+  client_id: string;
+  full_name: string;
+  first_name: string;
+  phone_e164: string;
+  age: number;
+  last_service_name: string | null;
+  last_body_region: BodyRegion | null;
+  last_region_label: string;
+  rendered_preview: string | null;
+}
+
+export interface AudiencePreviewData {
+  matched_before_compliance_count: number;
+  excluded_no_opt_in_count: number;
+  excluded_minors_count: number;
+  excluded_cooldown_count: number;
+  excluded_manual_count: number;
+  eligible_count: number;
+  sample_rendered_message: string | null;
+  eligible_clients: AudienceEligibleClient[];
+}
+
+export interface MarketingCampaignSummary {
+  id: string;
+  studio_id: string;
+  name: string;
+  template_id: string | null;
+  channel_provider: WhatsAppProviderCode;
+  message_template: string;
+  audience_filters: Record<string, unknown>;
+  status: MarketingCampaignStatus;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+  total_recipients: number;
+  pending_count: number;
+  sent_count: number;
+  failed_count: number;
+  skipped_count: number;
+  opted_out_count: number;
+}
+
+export interface MarketingCampaignRecipientItem {
+  id: string;
+  studio_id: string;
+  campaign_id: string;
+  client_id: string;
+  client_name_snapshot: string;
+  phone_e164: string;
+  rendered_message: string;
+  status: MarketingRecipientStatus;
+  wa_me_url: string | null;
+  sent_at: string | null;
+  sent_by_user_id: string | null;
+  provider_message_id: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MarketingCampaignDetail extends MarketingCampaignSummary {
+  recipients: MarketingCampaignRecipientItem[];
 }

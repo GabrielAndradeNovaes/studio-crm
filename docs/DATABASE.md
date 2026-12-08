@@ -1,6 +1,6 @@
 # Banco de Dados & Integridade Contábil — Studio Flow SaaS
 
-Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **24 tabelas** do schema após a migration `20261202_0007`.
+Especificação técnica completa do banco **PostgreSQL 16** (compatível em testes automatizados com SQLite via `JSONVariant` e `PRAGMA foreign_keys=ON`), cobrindo as **27 tabelas** do schema após a migration `20261207_0008`.
 
 ---
 
@@ -56,6 +56,12 @@ erDiagram
     PIERCING_PRODUCTS |o--o{ COMMISSION_RULES : "alvo produto"
     STUDIOS ||--o{ STUDIO_INVITATIONS : "convida membros"
     USERS |o--o{ STUDIO_INVITATIONS : "emite convite"
+    STUDIOS ||--o{ MARKETING_TEMPLATES : "modela mensagens"
+    STUDIOS ||--o{ MARKETING_CAMPAIGNS : "dispara campanhas"
+    MARKETING_TEMPLATES |o--o{ MARKETING_CAMPAIGNS : "baseia texto"
+    MARKETING_CAMPAIGNS ||--|{ MARKETING_CAMPAIGN_RECIPIENTS : "enfileira envios"
+    CLIENTS ||--o{ MARKETING_CAMPAIGN_RECIPIENTS : "recebe campanha"
+    USERS |o--o{ MARKETING_CAMPAIGN_RECIPIENTS : "opera envio"
     RATE_LIMIT_HITS {
         uuid id PK
         varchar bucket_key
@@ -69,15 +75,15 @@ erDiagram
 
 | Classificação | Tabelas | Regra de Integridade |
 | :--- | :--- | :--- |
-| **Mutáveis com Soft Delete (`deleted_at`)** | `users`, `clients`, `piercing_services`, `piercing_products`, `appointments`, `commission_rules` | Exclusão física proibida na operação; `deleted_at` preserva FKs históricas em vendas, anamneses e Kardex. |
+| **Mutáveis com Soft Delete (`deleted_at`)** | `users`, `clients`, `piercing_services`, `piercing_products`, `appointments`, `commission_rules`, `marketing_templates`, `marketing_campaigns` | Exclusão física proibida na operação; `deleted_at` preserva FKs históricas em vendas, anamneses, campanhas e Kardex. |
 | **Configuração / Estado Operacional** | `studios`, `studio_memberships`, `studio_invitations`, `payment_method_configs`, `anamnesis_templates`, `anamnesis_public_links`, `piercing_procedures`, `refresh_tokens`, `password_reset_tokens` | Atualizam flags controladas (`is_active`, `used_at`, `accepted_at`, `revoked_at`, `session_version`, `downsize_completed_at`). Templates criam nova linha `version + 1` ao editar. |
 | **Infraestrutura Efêmera (`UNLOGGED`)** | `rate_limit_hits` | Tabela `UNLOGGED` no PostgreSQL usada pelo rate limiter compartilhado entre workers (`RATE_LIMIT_BACKEND=postgres`) com limpeza periódica automática. |
-| **Transacionais com Transição Controlada** | `sales`, `commissions` | Sem `DELETE`; `sales.status` transita apenas `COMPLETED -> REFUNDED`; `commissions.status` transita `PENDING -> PAID` ou `PENDING -> REVERSED` (comissões `PAID` nunca são apagadas; estornos inserem novo registro compensatório negativo). |
+| **Transacionais com Transição Controlada** | `sales`, `commissions`, `marketing_campaign_recipients` | Sem `DELETE` operacional; `sales.status` transita `COMPLETED -> REFUNDED`; `commissions.status` transita `PENDING -> PAID|REVERSED`; `marketing_campaign_recipients` é imutável na audiência/mensagem renderizada e transita `PENDING -> SENT|FAILED|SKIPPED|OPTED_OUT`. |
 | **Estritamente Imutáveis / Append-Only** | `anamnesis_records`, `inventory_movements`, `payments`, `financial_transactions`, `audit_logs` | **Zero `UPDATE` de valores e zero `DELETE`**. Correções contábeis ou de estoque ocorrem exclusivamente via novos registros (`REVERSAL` / `RETURN_REFUND` / `ADJUSTMENT`). |
 
 ---
 
-## 3. Dicionário Completo das Tabelas (24 Tabelas)
+## 3. Dicionário Completo das Tabelas (27 Tabelas)
 
 > Convenções globais: todas as chaves primárias (`id`) são `UUID` geradas na aplicação; todos os carimbos temporais usam `TIMESTAMPTZ` em UTC; todos os valores monetários usam `NUMERIC(12,2)` mapeado para `Decimal` (`ROUND_HALF_UP`).
 
@@ -109,14 +115,15 @@ erDiagram
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE, NULLABLE), `actor_user_id` (FK `users.id` SET NULL, NULLABLE), `entity_name` (VARCHAR 80), `entity_id` (VARCHAR 64), `action` (VARCHAR 30), `metadata_diff` (JSONB NULL), `ip_address` (VARCHAR 64 NULL), `user_agent` (VARCHAR 512 NULL), `created_at`.
 - **Índices Compostos:** `ix_audit_logs_studio_created` (`(studio_id, created_at)`), `ix_audit_logs_entity` (`(studio_id, entity_name, entity_id)`), `ix_audit_logs_actor_user_id`.
 
-### 3.8 `clients` (CRM de Clientes & Responsável Legal)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `full_name` (VARCHAR 160), `whatsapp` (VARCHAR 24, somente dígitos), `email` (VARCHAR 255 NULL), `birth_date` (DATE), `cpf` (VARCHAR 14 NULL), `lead_source` (VARCHAR 20), `tags` (JSONB), `notes` (TEXT NULL), `guardian_name` (VARCHAR 160 NULL), `guardian_cpf` (VARCHAR 14 NULL), `guardian_whatsapp` (VARCHAR 24 NULL), `guardian_relationship` (VARCHAR 60 NULL), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
-- **Índices & Índice Único Parcial:**
+### 3.8 `clients` (CRM de Clientes, Responsável Legal & Opt-in LGPD)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `full_name` (VARCHAR 160), `whatsapp` (VARCHAR 24, somente dígitos), `email` (VARCHAR 255 NULL), `birth_date` (DATE), `cpf` (VARCHAR 14 NULL), `lead_source` (VARCHAR 20), `tags` (JSONB), `notes` (TEXT NULL), `guardian_name` (VARCHAR 160 NULL), `guardian_cpf` (VARCHAR 14 NULL), `guardian_whatsapp` (VARCHAR 24 NULL), `guardian_relationship` (VARCHAR 60 NULL), `marketing_opt_in` (BOOLEAN NOT NULL DEFAULT `false`), `marketing_opt_in_at` (TIMESTAMPTZ NULL), `marketing_opt_out_at` (TIMESTAMPTZ NULL), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Índices & Índices Parciais:**
   - `ix_clients_studio_name` (`(studio_id, full_name)`)
   - `uq_clients_studio_whatsapp_active`: `UNIQUE (studio_id, whatsapp) WHERE deleted_at IS NULL` (permite recadastrar um WhatsApp caso o cliente anterior tenha sofrido *soft delete*).
+  - `ix_clients_studio_marketing_opt_in`: `(studio_id, marketing_opt_in) WHERE deleted_at IS NULL AND marketing_opt_in = true` (acelera consultas de audiência elegível).
 
 ### 3.9 `piercing_services` (Catálogo de Serviços e Perfurações)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 150), `service_category` (VARCHAR 40, padrão `'PIERCING'`: `PIERCING|JEWELRY_CHANGE|REINSERTION|DOWNSIZE|OTHER`), `anatomical_site` (VARCHAR 80), `duration_minutes` (INTEGER), `base_price` (`NUMERIC(12,2)`), `return_days_downsize` (INTEGER NULL — `NULL` ou `0` em serviços sem lembrete de retorno), `aftercare_instructions` (TEXT NULL), `is_active` (BOOLEAN), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 150), `service_category` (VARCHAR 40, padrão `'PIERCING'`: `PIERCING|JEWELRY_CHANGE|REINSERTION|DOWNSIZE|OTHER`), `anatomical_site` (VARCHAR 80), `body_region` (VARCHAR 40 NULL: `EAR|NOSE|LIP|NAVEL|EYEBROW|TONGUE|SURFACE_MICRODERMAL|INTIMATE|OTHER`), `duration_minutes` (INTEGER), `base_price` (`NUMERIC(12,2)`), `return_days_downsize` (INTEGER NULL — `NULL` ou `0` em serviços sem lembrete de retorno), `aftercare_instructions` (TEXT NULL), `is_active` (BOOLEAN), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
 - **Constraints `CHECK` & Índices:** `ck_piercing_services_duration_positive` (`duration_minutes > 0`), `ck_piercing_services_base_price_non_negative` (`base_price >= 0`), `ck_piercing_services_downsize_days_non_negative` (`return_days_downsize IS NULL OR return_days_downsize >= 0`), `ix_piercing_services_studio_site` (`(studio_id, anatomical_site)`), `ix_piercing_services_studio_category` (`(studio_id, service_category)`).
 
 ### 3.10 `piercing_products` (Joias e Insumos Pós-Piercing)
@@ -146,8 +153,8 @@ erDiagram
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` CASCADE), `appointment_id` (FK `appointments.id` SET NULL), `template_id` (FK `anamnesis_templates.id` RESTRICT), `token_hash` (VARCHAR 64 SHA-256 `UNIQUE`), `expires_at` (TIMESTAMPTZ), `used_at` (TIMESTAMPTZ NULL), `resulting_record_id` (FK `anamnesis_records.id` SET NULL), `created_by`, `created_at`.
 
 ### 3.16 `piercing_procedures` (Ficha Técnica Sanitária & Downsize)
-- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` RESTRICT), `appointment_id` (FK `appointments.id` SET NULL), `sale_id` (UUID NULL), `professional_id` (FK `users.id` RESTRICT), `service_id` (FK `piercing_services.id` RESTRICT), `jewelry_product_id` (FK `piercing_products.id` SET NULL), `anatomical_site_detail` (VARCHAR 160), `sterilization_lot` (VARCHAR 80 NULL), `healing_notes` (TEXT NULL), `performed_at` (TIMESTAMPTZ), `downsize_reminder_date` (DATE NULL), `downsize_completed_at` (TIMESTAMPTZ NULL), `created_by`, `updated_by`, `created_at`, `updated_at`.
-- **Índices Compostos:** `ix_piercing_procedures_studio_client`, `ix_piercing_procedures_studio_downsize` (`(studio_id, downsize_completed_at, downsize_reminder_date)`).
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` RESTRICT), `appointment_id` (FK `appointments.id` SET NULL), `sale_id` (UUID NULL), `professional_id` (FK `users.id` RESTRICT), `service_id` (FK `piercing_services.id` RESTRICT), `jewelry_product_id` (FK `piercing_products.id` SET NULL), `body_region` (VARCHAR 40 NULL — herda automaticamente `piercing_services.body_region` quando omitido), `anatomical_site_detail` (VARCHAR 160), `sterilization_lot` (VARCHAR 80 NULL), `healing_notes` (TEXT NULL), `performed_at` (TIMESTAMPTZ), `downsize_reminder_date` (DATE NULL), `downsize_completed_at` (TIMESTAMPTZ NULL), `created_by`, `updated_by`, `created_at`, `updated_at`.
+- **Índices Compostos:** `ix_piercing_procedures_studio_client`, `ix_piercing_procedures_studio_region` (`(studio_id, body_region)`), `ix_piercing_procedures_studio_downsize` (`(studio_id, downsize_completed_at, downsize_reminder_date)`).
 
 ### 3.17 `sales` (Cabeçalho de Vendas PDV)
 - **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `client_id` (FK `clients.id` RESTRICT, NULLABLE), `appointment_id` (FK `appointments.id` SET NULL, NULLABLE), `professional_id` (FK `users.id` SET NULL, NULLABLE), `status` (VARCHAR 20: `COMPLETED|REFUNDED`), `competence_date` (DATE), `subtotal_amount` (`NUMERIC(12,2)`), `discount_amount` (`NUMERIC(12,2)`), `deposit_deducted_amount` (`NUMERIC(12,2)`), `total_due_amount` (`NUMERIC(12,2)`), `total_cost_snapshot` (`NUMERIC(12,2)` — CMV congelado, confidencial `OWNER`), `notes` (TEXT NULL), `created_by` (FK `users.id` SET NULL), `refunded_at` (TIMESTAMPTZ NULL), `refunded_by` (FK `users.id` SET NULL), `refund_reason` (VARCHAR 255 NULL), `created_at`, `updated_at`.
@@ -185,6 +192,18 @@ erDiagram
 - **Colunas:** `id` (UUID PK), `bucket_key` (VARCHAR 180), `hit_at` (TIMESTAMPTZ).
 - **Armazenamento & Índices:** Criada com `UNLOGGED` no PostgreSQL 16 (sem overhead de WAL para contadores efêmeros de janela deslizante); índices `ix_rate_limit_hits_bucket_hit_at` (`(bucket_key, hit_at)`) e `ix_rate_limit_hits_hit_at`.
 
+### 3.25 `marketing_templates` (Modelos Reutilizáveis de Mensagem WhatsApp — Fase 7A)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 120), `category` (VARCHAR 40: `PROMOTION|REACTIVATION|BIRTHDAY|ANNOUNCEMENT`), `message_body` (TEXT NOT NULL — máx. 2.000 caracteres, validado contra whitelist de variáveis), `is_active` (BOOLEAN, padrão `true`), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Constraints `CHECK` & Índices:** `ck_marketing_templates_marketing_template_body_max_len` (`length(message_body) <= 2000`), `ix_marketing_templates_studio_id`, `ix_marketing_templates_studio_category` (`(studio_id, category)`), `ix_marketing_templates_deleted_at`.
+
+### 3.26 `marketing_campaigns` (Cabeçalho de Campanhas Segmentadas WhatsApp — Fase 7A)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `name` (VARCHAR 140), `template_id` (FK `marketing_templates.id` SET NULL, NULLABLE), `channel_provider` (VARCHAR 40: `ASSISTED_LINK|META_CLOUD_API|EVOLUTION_API`), `message_template` (TEXT NOT NULL — snapshot congelado), `audience_filters` (JSONB NOT NULL DEFAULT `{}` — snapshot dos filtros aplicados), `status` (VARCHAR 30: `DRAFT|ACTIVE|COMPLETED|CANCELLED`), `started_at` (TIMESTAMPTZ NULL), `completed_at` (TIMESTAMPTZ NULL), `cancelled_at` (TIMESTAMPTZ NULL), `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at`.
+- **Constraints `CHECK` & Índices:** `ck_marketing_campaigns_marketing_campaign_msg_max_len` (`length(message_template) <= 2000`), `ix_marketing_campaigns_studio_id`, `ix_marketing_campaigns_studio_status` (`(studio_id, status)`), `ix_marketing_campaigns_deleted_at`.
+
+### 3.27 `marketing_campaign_recipients` (Fila Congelada de Destinatários por Campanha — Fase 7A)
+- **Colunas:** `id` (UUID PK), `studio_id` (FK `studios.id` CASCADE), `campaign_id` (FK `marketing_campaigns.id` CASCADE), `client_id` (FK `clients.id` RESTRICT), `client_name_snapshot` (VARCHAR 150), `phone_e164` (VARCHAR 20 — dígitos normalizados com DDI `55`), `rendered_message` (TEXT NOT NULL — mensagem interpolada e congelada na criação), `status` (VARCHAR 30: `PENDING|SENT|FAILED|SKIPPED|OPTED_OUT`), `sent_at` (TIMESTAMPTZ NULL), `sent_by_user_id` (FK `users.id` SET NULL, NULLABLE), `provider_message_id` (VARCHAR 160 NULL), `error_message` (VARCHAR 300 NULL), `created_by`, `updated_by`, `created_at`, `updated_at`.
+- **Constraints & Índices Compostos:** `uq_marketing_recipients_studio_campaign_client` (`UNIQUE(studio_id, campaign_id, client_id)`), `ix_marketing_recipients_studio_campaign` (`(studio_id, campaign_id)`), `ix_marketing_recipients_studio_client` (`(studio_id, client_id)`), `ix_marketing_recipients_studio_status_sent` (`(studio_id, status, sent_at)` — suporta o cooldown anti-spam).
+
 ---
 
 ## 4. Histórico de Migrations Alembic
@@ -198,6 +217,7 @@ erDiagram
 | `20261127_0005` | `20261127_0005_phase5_password_reset_tokens.py` | Recuperação segura de senha com uso único: `password_reset_tokens`. |
 | `20261201_0006` | `20261201_0006_commission_rules_engine.py` | `service_category` em `piercing_services`, tabela `commission_rules` (`NULLS NOT DISTINCT`) e snapshots `commission_rule_label` em `sale_items` e `commissions`. |
 | `20261202_0007` | `20261202_0007_phase65_appsec_remediation.py` | `users.session_version`, `ck_sale_items_kind_target_exclusive`, snapshots de menoridade em `anamnesis_records`, `studio_invitations` e tabela `UNLOGGED` `rate_limit_hits`. |
+| `20261207_0008` | `20261207_0008_phase7a_whatsapp_marketing.py` | `body_region` em `piercing_services` e `piercing_procedures`, consentimento LGPD (`marketing_opt_in*`) em `clients`, tabelas `marketing_templates`, `marketing_campaigns`, `marketing_campaign_recipients` e ativação do módulo `"whatsapp_marketing"` nos estúdios existentes. |
 
 ---
 
@@ -221,3 +241,8 @@ erDiagram
 - **Compensação Obrigatória no Repasse (`payout_professional_commissions`):** Todas as comissões `PENDING` do profissional são travadas com `SELECT ... FOR UPDATE`, e o pagamento do lote exige obrigatoriamente a inclusão de todos os ajustes compensatórios negativos pendentes (`NEGATIVE_COMMISSIONS_MUST_BE_INCLUDED`), impedindo *cherry-picking* apenas de saldos positivos.
 - **Rateio Exato de Taxas e Proteção de Estornos Manuais:** Quando `commission_deducts_payment_fee = true`, o rateio de taxas sobre `sale_items` ajusta o centavo residual no último item positivo. Lançamentos automáticos (`SALE_PAYMENT`, `APPOINTMENT_DEPOSIT`, `COMMISSION_PAYOUT`) são bloqueados contra estorno manual direto no livro-caixa (`USE_DEDICATED_REFUND_ENDPOINT` / `CANNOT_REVERSE_SYSTEM_TRANSACTION`), e agendamentos com sinal `PAID` ou concluídos são protegidos contra `DELETE` antes do estorno formal.
 - **Serialização de Concorrência na Agenda:** No PostgreSQL, `create_appointment` e `update_appointment` adquirem `pg_advisory_xact_lock` derivado do hash de `(studio_id, professional_id)` antes de checar sobreposição de horários, impedindo *double-booking* em requisições simultâneas.
+
+### 5.4 Governança LGPD/ECA e Consistência Transacional em Campanhas WhatsApp
+- **Bloqueio Incondicional de Menores (< 18) e Opt-in Estrito:** O motor `_evaluate_audience` calcula a idade civil na data local do fuso IANA do estúdio e exclui qualquer menor de 18 anos (mesmo que `marketing_opt_in = true` seja forçado no banco), além de exigir `marketing_opt_in = true` e aplicar cooldown anti-spam sobre `marketing_campaign_recipients.sent_at`.
+- **Cascata Atômica de Opt-out em 1 Clique (`apply_client_marketing_opt_out_in_tx`):** Ao registrar opt-out no CRM ou na fila de qualquer campanha, a transação zera `clients.marketing_opt_in`, grava `marketing_opt_out_at`, atualiza todos os itens `PENDING` desse cliente em campanhas `ACTIVE` do estúdio para `OPTED_OUT`, auto-conclui campanhas que ficarem sem pendentes e escritura `MARKETING_OPT_OUT` em `audit_logs`.
+- **Contadores SQL e Lock de Fila (`FOR UPDATE`):** Todos os contadores (`total_recipients`, `pending_count`, `sent_count`, `failed_count`, `skipped_count`, `opted_out_count`) são apurados via `SELECT campaign_id, status, COUNT(id) ... GROUP BY campaign_id, status`, e toda transição de destinatário trava campanha e destinatário com `SELECT ... FOR UPDATE`.

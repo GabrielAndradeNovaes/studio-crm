@@ -1,16 +1,16 @@
 # Studio Flow SaaS — CRM, Operacional & Financeiro (Piercing & Tatuagem)
 
-Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), Estoque/Kardex, PDV, Comissões e Gestão Financeira voltada para estúdios de **Body Piercing** (MVP completo em produção) e arquitetada de forma **modular** para ativação por estúdio do módulo de **Tatuagem** sem refatoração estrutural.
+Plataforma SaaS B2B **multi-tenant** de CRM, Campanhas Segmentadas de WhatsApp (LGPD/ECA), Agenda, Anamnese Clínica, Estoque/Kardex, PDV, Comissões e Gestão Financeira voltada para estúdios de **Body Piercing** (MVP completo em produção) e arquitetada de forma **modular** (`piercing`, `whatsapp_marketing` e `tattoo`) para ativação comercial por estúdio sem refatoração estrutural.
 
 ---
 
 ## Documentação Técnica (Documentação Viva)
 
 - **[Arquitetura, Segurança, RBAC e Rotas (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md):** Separação Core vs. Módulos, árvore comentada do monorepo, fluxo JWT em memória + Refresh Cookie rotativo (`family_id`), isolamento multi-tenant anti-IDOR, matriz RBAC, conformidade LGPD, hardening de produção e mapa consolidado das rotas `/api/v1`.
-- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **24 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT`), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0007`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões, convites seguros e snapshots contábeis).
+- **[Banco de Dados, Diagrama ER e Integridade (`docs/DATABASE.md`)](docs/DATABASE.md):** Diagrama `erDiagram` em Mermaid, dicionário detalhado das **27 tabelas** PostgreSQL, índices parciais (`NULLS NOT DISTINCT` e opt-in ativo), constraints `CHECK`, histórico de migrations Alembic (`0001` a `0008`) e regras transacionais (sinal sem duplicidade, Kardex `FOR UPDATE`, motor de precedência de comissões, funil LGPD/ECA de campanhas WhatsApp, convites seguros e snapshots contábeis).
 - **[Deploy em Produção, HTTPS, Backup/R2 e Rollback (`docs/DEPLOY.md`)](docs/DEPLOY.md):** Runbook completo de provisionamento de VPS Ubuntu (UFW), DNS, Caddy HTTPS automático, `.env.prod`, SMTP transacional, agendamento de backup diário (`cron` + Cloudflare R2) e procedimento seguro de atualização/rollback.
 - **[Métricas de Código, Complexidade & Cobertura (`docs/METRICS.md`)](docs/METRICS.md):** Radiografia completa de LOC/SLOC, inventário AST (classes, funções, componentes React, endpoints FastAPI), complexidade ciclomática (`radon`) e cobertura `pytest-cov` por domínio.
-- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 6 e evoluções de produto no padrão *Keep a Changelog*.
+- **[Histórico de Versões (`CHANGELOG.md`)](CHANGELOG.md):** Registro cronológico completo das Fases 1 a 7A e evoluções de produto no padrão *Keep a Changelog*.
 
 ---
 
@@ -18,7 +18,7 @@ Plataforma SaaS B2B **multi-tenant** de CRM, Agenda, Anamnese Clínica (LGPD), E
 
 - **Backend (`/backend`):** Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), PostgreSQL 16 (`asyncpg`), Alembic, Pydantic v2, Argon2id (`pwdlib`), PyJWT.
 - **Frontend (`/frontend`):** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, `temporal-polyfill` (fusos horários IANA exatos), sistema multi-temas (6 paletas de cores + modo Claro/Escuro/Sistema em `/account`), central de regras flexíveis de comissão com simulador em tempo real, componentes acessíveis com `<dialog>` nativo, abas acessíveis e layout de impressão `@media print`.
-- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `pytest-cov` + `radon` + `httpx` (35 testes automatizados cobrindo segurança AppSec, convites anti-enumeração, `session_version`, multi-tenancy, LGPD, Kardex, motor de comissões, contabilidade e esteira de métricas), Docker & Docker Compose.
+- **Qualidade & Infra:** Pytest + `pytest-asyncio` + `pytest-cov` + `radon` + `httpx` (40 testes automatizados com **89.45%** de cobertura cobrindo segurança AppSec, campanhas WhatsApp LGPD/ECA, convites anti-enumeração, `session_version`, multi-tenancy, Kardex, motor de comissões, contabilidade e esteira de métricas), Docker & Docker Compose.
 
 ---
 

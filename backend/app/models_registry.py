@@ -24,6 +24,11 @@ from app.domains.core.finance.models import (
 )
 from app.domains.core.studios.models import PaymentMethodConfig, Studio
 from app.domains.core.users.models import StudioInvitation, StudioMembership, User
+from app.domains.marketing.models import (
+    MarketingCampaign,
+    MarketingCampaignRecipient,
+    MarketingTemplate,
+)
 from app.domains.piercing.inventory.models import InventoryMovement, PiercingProduct
 from app.domains.piercing.procedures.models import PiercingProcedure
 from app.domains.piercing.services.models import PiercingService
@@ -54,4 +59,7 @@ __all__ = [
     "FinancialTransaction",
     "Commission",
     "CommissionRule",
+    "MarketingTemplate",
+    "MarketingCampaign",
+    "MarketingCampaignRecipient",
 ]

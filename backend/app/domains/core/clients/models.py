@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import sqlalchemy as sa
-from sqlalchemy import Date, Enum, Index, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Enum, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import (
@@ -37,6 +37,13 @@ class Client(
             postgresql_where=sa.text("deleted_at IS NULL"),
             sqlite_where=sa.text("deleted_at IS NULL"),
         ),
+        Index(
+            "ix_clients_studio_marketing_opt_in",
+            "studio_id",
+            "marketing_opt_in",
+            postgresql_where=sa.text("deleted_at IS NULL AND marketing_opt_in = true"),
+            sqlite_where=sa.text("deleted_at IS NULL AND marketing_opt_in = 1"),
+        ),
     )
 
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
@@ -62,3 +69,19 @@ class Client(
     guardian_cpf: Mapped[str | None] = mapped_column(String(14), nullable=True)
     guardian_whatsapp: Mapped[str | None] = mapped_column(String(24), nullable=True)
     guardian_relationship: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+    # Consentimento LGPD explícito para campanhas promocionais de WhatsApp
+    marketing_opt_in: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=sa.false(),
+        nullable=False,
+    )
+    marketing_opt_in_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    marketing_opt_out_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )

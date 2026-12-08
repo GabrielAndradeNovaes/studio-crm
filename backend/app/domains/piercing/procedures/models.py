@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, Uuid
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import (
@@ -13,6 +13,7 @@ from app.core.database import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
+from app.core.enums import BodyRegion
 from app.core.timezone import utcnow
 
 
@@ -33,6 +34,7 @@ class PiercingProcedure(
     __tablename__ = "piercing_procedures"
     __table_args__ = (
         Index("ix_piercing_procedures_studio_client", "studio_id", "client_id"),
+        Index("ix_piercing_procedures_studio_region", "studio_id", "body_region"),
         Index(
             "ix_piercing_procedures_studio_downsize",
             "studio_id",
@@ -73,6 +75,15 @@ class PiercingProcedure(
     )
 
     anatomical_site_detail: Mapped[str] = mapped_column(String(160), nullable=False)
+    body_region: Mapped[BodyRegion | None] = mapped_column(
+        Enum(
+            BodyRegion,
+            name="body_region_enum",
+            native_enum=False,
+            length=40,
+        ),
+        nullable=True,
+    )
     sterilization_lot: Mapped[str | None] = mapped_column(String(80), nullable=True)
     healing_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 

@@ -12,11 +12,14 @@ import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { buildWhatsAppUrl, formatPlainCalendarDate } from "@/lib/dates";
-import type {
-  ClientRecord,
-  PiercingProductItem,
-  PiercingProcedureItem,
-  PiercingServiceItem,
+import {
+  BODY_REGION_OPTIONS,
+  getBodyRegionLabel,
+  type BodyRegion,
+  type ClientRecord,
+  type PiercingProductItem,
+  type PiercingProcedureItem,
+  type PiercingServiceItem,
 } from "@/lib/types";
 
 type ReminderWindow = "all_pending" | "overdue" | "next_7_days" | "next_30_days";
@@ -33,6 +36,7 @@ export function DownsizePage() {
   // Form Novo Procedimento Técnico
   const [clientId, setClientId] = React.useState("");
   const [serviceId, setServiceId] = React.useState("");
+  const [bodyRegion, setBodyRegion] = React.useState<BodyRegion | "">("");
   const [jewelryProductId, setJewelryProductId] = React.useState("");
   const [siteDetail, setSiteDetail] = React.useState("");
   const [sterilizationLot, setSterilizationLot] = React.useState("");
@@ -40,7 +44,12 @@ export function DownsizePage() {
   const [customReminderDate, setCustomReminderDate] = React.useState("");
 
   const remindersQuery = useQuery({
-    queryKey: ["downsize-reminders", currentStudio?.studio_id, windowFilter],
+    queryKey: [
+      "downsize-reminders",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+      windowFilter,
+    ],
     queryFn: () =>
       apiFetch<PiercingProcedureItem[]>(
         `/piercing/procedures/downsize-reminders?window=${windowFilter}`
@@ -49,20 +58,32 @@ export function DownsizePage() {
   });
 
   const clientsQuery = useQuery({
-    queryKey: ["clients-for-proc", currentStudio?.studio_id],
+    queryKey: [
+      "clients-for-proc",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () => apiFetch<ClientRecord[]>("/clients?limit=300"),
     enabled: Boolean(currentStudio && createOpen),
   });
 
   const servicesQuery = useQuery({
-    queryKey: ["services-for-proc", currentStudio?.studio_id],
+    queryKey: [
+      "services-for-proc",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () =>
       apiFetch<PiercingServiceItem[]>("/piercing/services?active_only=true"),
     enabled: Boolean(currentStudio && createOpen),
   });
 
   const productsQuery = useQuery({
-    queryKey: ["jewelry-for-proc", currentStudio?.studio_id],
+    queryKey: [
+      "jewelry-for-proc",
+      currentStudio?.studio_id,
+      currentStudio?.role,
+    ],
     queryFn: () =>
       apiFetch<PiercingProductItem[]>(
         "/piercing/products?item_type=JEWELRY&active_only=true"
@@ -77,6 +98,7 @@ export function DownsizePage() {
         body: JSON.stringify({
           client_id: clientId,
           service_id: serviceId,
+          body_region: bodyRegion || null,
           jewelry_product_id: jewelryProductId || null,
           anatomical_site_detail: siteDetail.trim(),
           sterilization_lot: sterilizationLot.trim() || null,
@@ -87,6 +109,7 @@ export function DownsizePage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["downsize-reminders"] });
       setCreateOpen(false);
+      setBodyRegion("");
       setSiteDetail("");
       setSterilizationLot("");
       setHealingNotes("");
@@ -197,8 +220,11 @@ export function DownsizePage() {
                 </div>
 
                 <p className="text-sm text-slate-800">
-                  <strong>{proc.anatomical_site_detail}</strong> •{" "}
-                  {proc.service_name}
+                  <strong>{proc.anatomical_site_detail}</strong>
+                  {proc.body_region
+                    ? ` (${getBodyRegionLabel(proc.body_region)})`
+                    : ""}{" "}
+                  • {proc.service_name}
                   {proc.jewelry_name ? ` • Joia: ${proc.jewelry_name}` : ""}
                 </p>
 
@@ -282,9 +308,19 @@ export function DownsizePage() {
             <Label htmlFor="proc-service">Serviço Realizado *</Label>
             <select
               id="proc-service"
+              name="service_id"
               required
               value={serviceId}
-              onChange={(e) => setServiceId(e.target.value)}
+              onChange={(e) => {
+                const nextSvcId = e.target.value;
+                setServiceId(nextSvcId);
+                const chosen = servicesQuery.data?.find(
+                  (s) => s.id === nextSvcId
+                );
+                if (chosen?.body_region) {
+                  setBodyRegion(chosen.body_region);
+                }
+              }}
               className="flex min-h-[48px] w-full rounded-md border border-input bg-card px-3 text-sm"
             >
               <option value="">Selecione o serviço...</option>
@@ -294,6 +330,39 @@ export function DownsizePage() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="proc-body-region">Região Anatômica</Label>
+              <select
+                id="proc-body-region"
+                name="body_region"
+                value={bodyRegion}
+                onChange={(e) =>
+                  setBodyRegion(e.target.value as BodyRegion | "")
+                }
+                className="flex min-h-[48px] w-full rounded-md border border-input bg-card px-3 text-sm"
+              >
+                <option value="">Herdar do serviço / Não informada</option>
+                {BODY_REGION_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="proc-site">Local Anatômico Detalhado *</Label>
+              <Input
+                id="proc-site"
+                name="anatomical_site_detail"
+                required
+                value={siteDetail}
+                onChange={(e) => setSiteDetail(e.target.value)}
+                placeholder="Ex.: Orelha esquerda — Helix superior"
+              />
+            </div>
           </div>
 
           <div>
@@ -314,17 +383,6 @@ export function DownsizePage() {
                 </option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <Label htmlFor="proc-site">Local Anatômico Detalhado *</Label>
-            <Input
-              id="proc-site"
-              required
-              value={siteDetail}
-              onChange={(e) => setSiteDetail(e.target.value)}
-              placeholder="Ex.: Orelha esquerda — Helix superior"
-            />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

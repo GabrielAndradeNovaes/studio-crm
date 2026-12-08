@@ -14,9 +14,12 @@ import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatCurrencyBRL } from "@/lib/dates";
-import type {
-  PiercingServiceCategory,
-  PiercingServiceItem,
+import {
+  BODY_REGION_OPTIONS,
+  getBodyRegionLabel,
+  type BodyRegion,
+  type PiercingServiceCategory,
+  type PiercingServiceItem,
 } from "@/lib/types";
 
 const COMMON_ANATOMICAL_SITES = [
@@ -65,6 +68,7 @@ export function PiercingServicesPage() {
   const [searchTerm, setSearchTerm] = React.useState("");
   const [siteFilter, setSiteFilter] = React.useState("");
   const [categoryFilter, setCategoryFilter] = React.useState("");
+  const [regionFilter, setRegionFilter] = React.useState("");
 
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PiercingServiceItem | null>(null);
@@ -76,6 +80,7 @@ export function PiercingServicesPage() {
   const [serviceCategory, setServiceCategory] =
     React.useState<PiercingServiceCategory>("PIERCING");
   const [anatomicalSite, setAnatomicalSite] = React.useState("Helix");
+  const [bodyRegion, setBodyRegion] = React.useState<BodyRegion | "">("EAR");
   const [durationMinutes, setDurationMinutes] = React.useState("30");
   const [basePrice, setBasePrice] = React.useState("100.00");
   const [enableDownsize, setEnableDownsize] = React.useState(true);
@@ -87,15 +92,18 @@ export function PiercingServicesPage() {
     queryKey: [
       "piercing-services",
       currentStudio?.studio_id,
+      currentStudio?.role,
       searchTerm,
       siteFilter,
       categoryFilter,
+      regionFilter,
     ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (searchTerm.trim()) params.set("q", searchTerm.trim());
       if (siteFilter) params.set("anatomical_site", siteFilter);
       if (categoryFilter) params.set("service_category", categoryFilter);
+      if (regionFilter) params.set("body_region", regionFilter);
       const qs = params.toString();
       return apiFetch<PiercingServiceItem[]>(
         `/piercing/services${qs ? `?${qs}` : ""}`
@@ -109,6 +117,7 @@ export function PiercingServicesPage() {
     setName("");
     setServiceCategory("PIERCING");
     setAnatomicalSite("Helix");
+    setBodyRegion("EAR");
     setDurationMinutes("30");
     setBasePrice("100.00");
     setEnableDownsize(true);
@@ -124,6 +133,7 @@ export function PiercingServicesPage() {
     setName(svc.name);
     setServiceCategory(svc.service_category || "PIERCING");
     setAnatomicalSite(svc.anatomical_site);
+    setBodyRegion(svc.body_region || "");
     setDurationMinutes(String(svc.duration_minutes));
     setBasePrice(svc.base_price);
     const hasDownsize =
@@ -159,6 +169,7 @@ export function PiercingServicesPage() {
         name: name.trim(),
         service_category: serviceCategory,
         anatomical_site: anatomicalSite.trim(),
+        body_region: bodyRegion || null,
         duration_minutes: Number(durationMinutes),
         base_price: basePrice.replace(",", "."),
         return_days_downsize:
@@ -226,7 +237,7 @@ export function PiercingServicesPage() {
         <Card className="p-4">
           <form
             onSubmit={(e) => e.preventDefault()}
-            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           >
             <div className="relative">
               <Label htmlFor="svc-search" className="sr-only">
@@ -290,6 +301,26 @@ export function PiercingServicesPage() {
                 ))}
               </select>
             </div>
+
+            <div>
+              <Label htmlFor="svc-region-filter" className="sr-only">
+                Filtrar por região anatômica
+              </Label>
+              <select
+                id="svc-region-filter"
+                name="body_region"
+                value={regionFilter}
+                onChange={(e) => setRegionFilter(e.target.value)}
+                className="flex min-h-[48px] w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-sm"
+              >
+                <option value="">Todas as regiões anatômicas</option>
+                {BODY_REGION_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </form>
         </Card>
       </search>
@@ -325,6 +356,11 @@ export function PiercingServicesPage() {
                     <Tag className="h-3 w-3" aria-hidden="true" />
                     {catMeta.label}
                   </Badge>
+                  {svc.body_region && (
+                    <Badge tone="neutral">
+                      Região: {getBodyRegionLabel(svc.body_region)}
+                    </Badge>
+                  )}
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 font-medium">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     {svc.duration_minutes} min
@@ -449,7 +485,26 @@ export function PiercingServicesPage() {
             </div>
           </fieldset>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="svc-region">Região Anatômica (Segmentação)</Label>
+              <select
+                id="svc-region"
+                name="body_region"
+                value={bodyRegion}
+                onChange={(e) =>
+                  setBodyRegion(e.target.value as BodyRegion | "")
+                }
+                className="flex min-h-[48px] w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-sm"
+              >
+                <option value="">Genérico / Todas</option>
+                {BODY_REGION_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <Label htmlFor="svc-site">Local Anatômico *</Label>
               <Input

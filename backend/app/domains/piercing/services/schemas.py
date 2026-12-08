@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.enums import PiercingServiceCategory
+from app.core.enums import BodyRegion, PiercingServiceCategory
 from app.core.money import MoneyAmount
 
 
@@ -14,6 +14,7 @@ class PiercingServiceCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=150)
     service_category: PiercingServiceCategory = PiercingServiceCategory.PIERCING
     anatomical_site: str = Field(..., min_length=2, max_length=80)
+    body_region: BodyRegion | None = None
     duration_minutes: int = Field(default=30, gt=0, le=480)
     base_price: MoneyAmount
     return_days_downsize: int | None = Field(default=None, ge=0, le=365)
@@ -34,6 +35,7 @@ class PiercingServiceUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=150)
     service_category: PiercingServiceCategory | None = None
     anatomical_site: str | None = Field(default=None, min_length=2, max_length=80)
+    body_region: BodyRegion | None = None
     duration_minutes: int | None = Field(default=None, gt=0, le=480)
     base_price: MoneyAmount | None = None
     return_days_downsize: int | None = Field(default=None, ge=0, le=365)
@@ -49,6 +51,7 @@ class PiercingServiceResponse(BaseModel):
     name: str
     service_category: PiercingServiceCategory
     anatomical_site: str
+    body_region: BodyRegion | None
     duration_minutes: int
     base_price: Decimal
     return_days_downsize: int | None

@@ -5,6 +5,25 @@ O formato segue o padrão [Keep a Changelog](https://keepachangelog.com/pt-BR/1.
 
 ---
 
+## [1.6.0] - 2026-12-07 — Fase 7A: Módulo de Campanhas e Segmentação WhatsApp (LGPD + Fila Assistida `wa.me` + Provedores Plugáveis)
+
+### Adicionado
+- **Governança Modular SaaS (`"whatsapp_marketing"`):**
+  - Novo módulo comercial `"whatsapp_marketing"` adicionado a `SUPPORTED_MODULES`, protegido por `require_module("whatsapp_marketing")` no backend e `<ModuleRoute>` no frontend, gerenciável pelo `SUPERADMIN` em `/admin` e habilitado automaticamente nos estúdios existentes via migration `20261207_0008`.
+- **Padronização de Região Anatômica & Opt-in LGPD (`0008`):**
+  - Coluna `body_region` (`EAR`, `NOSE`, `LIP`, `NAVEL`, `EYEBROW`, `TONGUE`, `SURFACE_MICRODERMAL`, `INTIMATE`, `OTHER`) adicionada a `piercing_services` e `piercing_procedures` (com herança automática do serviço no procedimento e índice `ix_piercing_procedures_studio_region`).
+  - Colunas `marketing_opt_in`, `marketing_opt_in_at`, `marketing_opt_out_at` e índice parcial `ix_clients_studio_marketing_opt_in` em `clients`, endpoint `POST /api/v1/clients/{client_id}/marketing-opt-out` (`OWNER`, `RECEPTION`) e checkbox opcional de opt-in promocional na anamnese pública (`/anamnese/:token`, oculto e bloqueado para menores de 18 anos).
+- **Domínio `domains/marketing` (Modelos, Provedores, Segmentação e API):**
+  - Novas tabelas multi-tenant `marketing_templates`, `marketing_campaigns` e `marketing_campaign_recipients` (`UNIQUE (studio_id, campaign_id, client_id)`).
+  - Arquitetura plugável `app/domains/marketing/providers.py` (`WhatsAppProvider`, `AssistedLinkWhatsAppProvider` ativo com normalização E.164 DDI `55` e `https://wa.me/...`, e stubs `MetaCloudWhatsAppProvider` / `EvolutionWhatsAppProvider` retornando `WHATSAPP_PROVIDER_NOT_CONFIGURED`).
+  - Motor de segmentação combinável (`body_regions` com fallback semântico para registros legados sem `body_region`, `service_ids`, `service_categories`, `product_ids`, `performed_within_days`, `inactive_for_days`, `birthday_month`, `min_total_spent`, `exclude_contacted_within_days` e `excluded_client_ids`) com travas incondicionais de LGPD/ECA (bloqueio de `< 18` anos e opt-in obrigatório), interpolação segura por whitelist (`{primeiro_nome}`, `{nome_completo}`, `{ultimo_servico}`, `{regiao}`, `{nome_estudio}`), cascata de Opt-out em 1 clique e contadores agregados em SQL (`GROUP BY status`) com `SELECT ... FOR UPDATE`.
+  - Proteção RBAC Anti-Poaching (`OWNER` cria/edita templates, prévias e campanhas; `RECEPTION` opera fila assistida; `PROFESSIONAL` recebe `403` em todas as rotas de marketing).
+- **Frontend Responsivo & Testes:**
+  - Novas páginas `MarketingCampaignsPage.tsx` (`/marketing/campaigns`) e `MarketingCampaignQueuePage.tsx` (`/marketing/campaigns/:campaignId`) com atalhos de segmentação, funil LGPD/ECA ao vivo, balão de prévia estilo WhatsApp, barra `<progress>` nativa acessível e operação ágil da fila `wa.me`.
+  - Nova suíte `backend/tests/marketing/test_whatsapp_campaigns.py` elevando o total para **40 testes automatizados** (**89.45%** de cobertura no backend).
+
+---
+
 ## [1.5.1] - 2026-12-07 — Ajustes Finais Pós-Reauditoria Pré-Produção
 
 ### Segurança, Estabilidade & Operação

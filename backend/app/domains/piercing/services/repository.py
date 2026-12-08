@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from app.core.enums import PiercingServiceCategory
+from app.core.enums import BodyRegion, PiercingServiceCategory
 from app.core.tenancy import BaseTenantRepository
 from app.domains.piercing.services.models import PiercingService
 
@@ -18,6 +18,7 @@ class PiercingServiceRepository(BaseTenantRepository[PiercingService]):
         q: str | None = None,
         anatomical_site: str | None = None,
         service_category: PiercingServiceCategory | None = None,
+        body_region: BodyRegion | None = None,
         active_only: bool = False,
     ) -> Sequence[PiercingService]:
         stmt = self._base_select(include_deleted=False)
@@ -35,6 +36,8 @@ class PiercingServiceRepository(BaseTenantRepository[PiercingService]):
             )
         if service_category is not None:
             stmt = stmt.where(PiercingService.service_category == service_category)
+        if body_region is not None:
+            stmt = stmt.where(PiercingService.body_region == body_region)
         if active_only:
             stmt = stmt.where(PiercingService.is_active.is_(True))
 

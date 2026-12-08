@@ -17,6 +17,7 @@ from app.domains.core.clients.service import (
     create_client,
     get_client_by_id,
     list_clients,
+    opt_out_client_marketing,
     soft_delete_client,
     update_client,
 )
@@ -75,6 +76,18 @@ async def update_client_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> ClientResponse:
     return await update_client(db, tenant, client_id, payload, request=request)
+
+
+@router.post("/{client_id}/marketing-opt-out", response_model=ClientResponse)
+async def opt_out_client_marketing_endpoint(
+    client_id: uuid.UUID,
+    request: Request,
+    tenant: TenantContext = Depends(
+        require_roles(StudioRole.OWNER, StudioRole.RECEPTION)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> ClientResponse:
+    return await opt_out_client_marketing(db, tenant, client_id, request=request)
 
 
 @router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)

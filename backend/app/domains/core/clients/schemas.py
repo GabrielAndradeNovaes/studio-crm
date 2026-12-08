@@ -55,6 +55,7 @@ class ClientCreateRequest(BaseModel):
     guardian_cpf: str | None = Field(default=None, max_length=20)
     guardian_whatsapp: str | None = Field(default=None, max_length=30)
     guardian_relationship: str | None = Field(default=None, max_length=60)
+    marketing_opt_in: bool = False
 
     @field_validator("email", mode="before")
     @classmethod
@@ -105,6 +106,7 @@ class ClientUpdateRequest(BaseModel):
     guardian_cpf: str | None = Field(default=None, max_length=20)
     guardian_whatsapp: str | None = Field(default=None, max_length=30)
     guardian_relationship: str | None = Field(default=None, max_length=60)
+    marketing_opt_in: bool | None = None
 
     @field_validator("email", mode="before")
     @classmethod
@@ -164,6 +166,9 @@ class ClientResponse(BaseModel):
     guardian_cpf: str | None
     guardian_whatsapp: str | None
     guardian_relationship: str | None
+    marketing_opt_in: bool
+    marketing_opt_in_at: datetime | None
+    marketing_opt_out_at: datetime | None
     created_by: uuid.UUID | None
     updated_by: uuid.UUID | None
     created_at: datetime

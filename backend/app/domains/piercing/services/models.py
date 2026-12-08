@@ -22,7 +22,7 @@ from app.core.database import (
     TimestampMixin,
     UUIDPrimaryKeyMixin,
 )
-from app.core.enums import PiercingServiceCategory
+from app.core.enums import BodyRegion, PiercingServiceCategory
 
 
 class PiercingService(
@@ -62,6 +62,15 @@ class PiercingService(
         nullable=False,
     )
     anatomical_site: Mapped[str] = mapped_column(String(80), nullable=False)
+    body_region: Mapped[BodyRegion | None] = mapped_column(
+        Enum(
+            BodyRegion,
+            name="body_region_enum",
+            native_enum=False,
+            length=40,
+        ),
+        nullable=True,
+    )
     duration_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     base_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     return_days_downsize: Mapped[int | None] = mapped_column(Integer, nullable=True)

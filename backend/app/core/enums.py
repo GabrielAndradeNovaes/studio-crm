@@ -44,6 +44,46 @@ class PiercingServiceCategory(str, enum.Enum):
     OTHER = "OTHER"
 
 
+class BodyRegion(str, enum.Enum):
+    EAR = "EAR"
+    NOSE = "NOSE"
+    LIP = "LIP"
+    NAVEL = "NAVEL"
+    EYEBROW = "EYEBROW"
+    TONGUE = "TONGUE"
+    SURFACE_MICRODERMAL = "SURFACE_MICRODERMAL"
+    INTIMATE = "INTIMATE"
+    OTHER = "OTHER"
+
+
+class MarketingTemplateCategory(str, enum.Enum):
+    PROMOTION = "PROMOTION"
+    REACTIVATION = "REACTIVATION"
+    BIRTHDAY = "BIRTHDAY"
+    ANNOUNCEMENT = "ANNOUNCEMENT"
+
+
+class WhatsAppProviderCode(str, enum.Enum):
+    ASSISTED_LINK = "ASSISTED_LINK"
+    META_CLOUD_API = "META_CLOUD_API"
+    EVOLUTION_API = "EVOLUTION_API"
+
+
+class MarketingCampaignStatus(str, enum.Enum):
+    DRAFT = "DRAFT"
+    ACTIVE = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class MarketingRecipientStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    OPTED_OUT = "OPTED_OUT"
+
+
 class CommissionRuleTargetType(str, enum.Enum):
     SERVICE = "SERVICE"
     SERVICE_CATEGORY = "SERVICE_CATEGORY"
@@ -130,6 +170,12 @@ class AuditAction(str, enum.Enum):
     PASSWORD_CHANGED = "PASSWORD_CHANGED"
     TEAM_INVITED = "TEAM_INVITED"
     INVITATION_ACCEPTED = "INVITATION_ACCEPTED"
+    MARKETING_OPT_IN = "MARKETING_OPT_IN"
+    MARKETING_OPT_OUT = "MARKETING_OPT_OUT"
+    CAMPAIGN_CREATED = "CAMPAIGN_CREATED"
+    CAMPAIGN_CANCELLED = "CAMPAIGN_CANCELLED"
 
 
-SUPPORTED_MODULES: frozenset[str] = frozenset({"piercing", "tattoo"})
+SUPPORTED_MODULES: frozenset[str] = frozenset(
+    {"piercing", "tattoo", "whatsapp_marketing"}
+)

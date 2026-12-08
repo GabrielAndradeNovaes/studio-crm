@@ -49,6 +49,7 @@ export function ClientsPage() {
   const studioTz = currentStudio?.timezone || "America/Sao_Paulo";
   const canDelete =
     currentStudio?.role === "OWNER" || currentStudio?.role === "RECEPTION";
+  const canManageMarketing = canDelete;
 
   // Filtros
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -75,6 +76,7 @@ export function ClientsPage() {
   const [guardianCpf, setGuardianCpf] = React.useState("");
   const [guardianWhatsapp, setGuardianWhatsapp] = React.useState("");
   const [guardianRelationship, setGuardianRelationship] = React.useState("");
+  const [marketingOptIn, setMarketingOptIn] = React.useState(false);
 
   const liveMinorInfo = React.useMemo(
     () => computeAgeAndMinorInTimezone(birthDate, studioTz),
@@ -86,6 +88,7 @@ export function ClientsPage() {
     queryKey: [
       "clients",
       currentStudio?.studio_id,
+      currentStudio?.role,
       searchTerm,
       sourceFilter,
       tagFilter,
@@ -116,6 +119,7 @@ export function ClientsPage() {
     setGuardianCpf("");
     setGuardianWhatsapp("");
     setGuardianRelationship("");
+    setMarketingOptIn(false);
     setFormError(null);
     setEditingClient(null);
   };
@@ -139,6 +143,7 @@ export function ClientsPage() {
     setGuardianCpf(c.guardian_cpf || "");
     setGuardianWhatsapp(c.guardian_whatsapp || "");
     setGuardianRelationship(c.guardian_relationship || "");
+    setMarketingOptIn(Boolean(c.marketing_opt_in && !c.is_minor));
     setFormError(null);
     setFormOpen(true);
   };
@@ -149,7 +154,7 @@ export function ClientsPage() {
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      const body = {
+      const body: Record<string, unknown> = {
         full_name: fullName.trim(),
         whatsapp: whatsapp.trim(),
         email: email.trim() || null,
@@ -163,6 +168,9 @@ export function ClientsPage() {
         guardian_whatsapp: guardianWhatsapp.trim() || null,
         guardian_relationship: guardianRelationship.trim() || null,
       };
+      if (canManageMarketing) {
+        body.marketing_opt_in = isMinorPreview ? false : marketingOptIn;
+      }
       if (editingClient) {
         return apiFetch<ClientRecord>(`/clients/${editingClient.id}`, {
           method: "PATCH",
@@ -182,6 +190,26 @@ export function ClientsPage() {
     onError: (err) => {
       setFormError(
         err instanceof ApiError ? err.detail : "Não foi possível salvar o cliente."
+      );
+    },
+  });
+
+  const optOutMutation = useMutation({
+    mutationFn: (clientId: string) =>
+      apiFetch<ClientRecord>(`/clients/${clientId}/marketing-opt-out`, {
+        method: "POST",
+      }),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["clients"] });
+      queryClient.invalidateQueries({ queryKey: ["marketing-campaigns"] });
+      queryClient.invalidateQueries({ queryKey: ["marketing-audience-preview"] });
+      setViewingClient(updated);
+    },
+    onError: (err) => {
+      alert(
+        err instanceof ApiError
+          ? err.detail
+          : "Não foi possível registrar o opt-out."
       );
     },
   });
@@ -337,6 +365,14 @@ export function ClientsPage() {
                           Menor de 18 anos
                         </Badge>
                       )}
+                      {!client.is_minor && client.marketing_opt_in && (
+                        <Badge tone="success">Opt-in WhatsApp</Badge>
+                      )}
+                      {!client.is_minor &&
+                        !client.marketing_opt_in &&
+                        client.marketing_opt_out_at && (
+                          <Badge tone="neutral">Opt-out LGPD</Badge>
+                        )}
                     </div>
                     {client.email && (
                       <div className="text-xs font-normal text-muted-foreground">
@@ -589,6 +625,30 @@ export function ClientsPage() {
             />
           </div>
 
+          {canManageMarketing && (
+            <div className="rounded-lg border border-border bg-slate-50 p-3.5">
+              <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 text-sm font-medium text-slate-900">
+                <input
+                  id="cli-marketing-opt-in"
+                  name="marketing_opt_in"
+                  type="checkbox"
+                  disabled={isMinorPreview}
+                  checked={!isMinorPreview && marketingOptIn}
+                  onChange={(e) => setMarketingOptIn(e.target.checked)}
+                  className="mt-1 h-4 w-4 shrink-0 accent-slate-900"
+                />
+                <span>
+                  Autoriza receber promoções no WhatsApp (LGPD)
+                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                    {isMinorPreview
+                      ? "Bloqueado automaticamente para menores de 18 anos (conformidade ECA/LGPD)."
+                      : "Somente clientes com opt-in ativo entram na fila de campanhas promocionais."}
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setFormOpen(false)}>
               Cancelar
@@ -679,6 +739,40 @@ export function ClientsPage() {
                 </dd>
               </div>
             </dl>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-slate-50 p-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold uppercase text-muted-foreground">
+                  Marketing Promocional WhatsApp (LGPD)
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {viewingClient.is_minor ? (
+                    <Badge tone="warning">Bloqueado (&lt; 18 anos — ECA)</Badge>
+                  ) : viewingClient.marketing_opt_in ? (
+                    <Badge tone="success">Opt-in Autorizado</Badge>
+                  ) : viewingClient.marketing_opt_out_at ? (
+                    <Badge tone="danger">Opt-out Solicitado</Badge>
+                  ) : (
+                    <Badge tone="neutral">Sem Opt-in</Badge>
+                  )}
+                </div>
+              </div>
+              {canManageMarketing &&
+                !viewingClient.is_minor &&
+                viewingClient.marketing_opt_in && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={optOutMutation.isPending}
+                    onClick={() => optOutMutation.mutate(viewingClient.id)}
+                  >
+                    {optOutMutation.isPending
+                      ? "Revogando..."
+                      : "Registrar Opt-out (1 clique)"}
+                  </Button>
+                )}
+            </div>
 
             {viewingClient.notes && (
               <div className="rounded-md bg-slate-50 p-3">

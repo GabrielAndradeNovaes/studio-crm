@@ -34,6 +34,10 @@ const ACTION_META: Record<
   SWITCH_STUDIO: { label: "Troca de Estúdio", tone: "neutral" },
   TEAM_INVITED: { label: "Convite de Equipe", tone: "info" },
   INVITATION_ACCEPTED: { label: "Aceite de Convite", tone: "success" },
+  MARKETING_OPT_IN: { label: "Opt-in Marketing (LGPD)", tone: "success" },
+  MARKETING_OPT_OUT: { label: "Opt-out Marketing (LGPD)", tone: "warning" },
+  CAMPAIGN_CREATED: { label: "Campanha WhatsApp Criada", tone: "info" },
+  CAMPAIGN_CANCELLED: { label: "Campanha WhatsApp Cancelada", tone: "danger" },
 };
 
 const PAGE_LIMIT = 50;

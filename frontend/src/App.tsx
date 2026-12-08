@@ -16,6 +16,8 @@ import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { ClientsPage } from "@/features/clients/ClientsPage";
 import { CommissionsPage } from "@/features/finance/CommissionsPage";
 import { FinanceCashflowPage } from "@/features/finance/FinanceCashflowPage";
+import { MarketingCampaignQueuePage } from "@/features/marketing/MarketingCampaignQueuePage";
+import { MarketingCampaignsPage } from "@/features/marketing/MarketingCampaignsPage";
 import { DownsizePage } from "@/features/piercing/DownsizePage";
 import { PiercingInventoryPage } from "@/features/piercing/PiercingInventoryPage";
 import { PiercingServicesPage } from "@/features/piercing/PiercingServicesPage";
@@ -138,6 +140,26 @@ export function App() {
                 element={<CommissionsPage />}
               />
               <Route path="/clients" element={<ClientsPage />} />
+              <Route
+                path="/marketing/campaigns"
+                element={
+                  <ModuleRoute moduleName="whatsapp_marketing">
+                    <StaffOperationalRoute>
+                      <MarketingCampaignsPage />
+                    </StaffOperationalRoute>
+                  </ModuleRoute>
+                }
+              />
+              <Route
+                path="/marketing/campaigns/:campaignId"
+                element={
+                  <ModuleRoute moduleName="whatsapp_marketing">
+                    <StaffOperationalRoute>
+                      <MarketingCampaignQueuePage />
+                    </StaffOperationalRoute>
+                  </ModuleRoute>
+                }
+              />
               <Route path="/anamnesis" element={<AnamnesisPage />} />
               <Route
                 path="/piercing/downsize"

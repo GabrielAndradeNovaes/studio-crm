@@ -883,6 +883,13 @@ async def submit_public_anamnesis_form(
         link.used_at = now
         link.resulting_record_id = record.id
 
+        marketing_opt_in_applied = False
+        if payload.marketing_opt_in and not is_minor and not client.marketing_opt_in:
+            client.marketing_opt_in = True
+            client.marketing_opt_in_at = now
+            client.updated_at = now
+            marketing_opt_in_applied = True
+
         await record_audit_log(
             session,
             studio_id=link.studio_id,
@@ -895,6 +902,7 @@ async def submit_public_anamnesis_form(
                 "link_id": str(link.id),
                 "client_id": str(client.id),
                 "is_minor": is_minor,
+                "marketing_opt_in_applied": marketing_opt_in_applied,
             },
             request=request,
         )

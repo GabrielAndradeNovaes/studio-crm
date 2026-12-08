@@ -135,6 +135,7 @@ async def _enrich_procedures(
                 service_name=svc.name if svc else "Serviço",
                 jewelry_product_id=p.jewelry_product_id,
                 jewelry_name=prod.name if prod else None,
+                body_region=p.body_region,
                 anatomical_site_detail=p.anatomical_site_detail,
                 sterilization_lot=p.sterilization_lot,
                 healing_notes=p.healing_notes,
@@ -236,6 +237,10 @@ async def create_piercing_procedure(
     else:
         reminder_date = None
 
+    effective_body_region = (
+        payload.body_region if payload.body_region is not None else service.body_region
+    )
+
     proc_repo = PiercingProcedureRepository(session, tenant.studio_id)
     proc = PiercingProcedure(
         studio_id=tenant.studio_id,
@@ -244,6 +249,7 @@ async def create_piercing_procedure(
         professional_id=effective_prof_id,
         service_id=service.id,
         jewelry_product_id=payload.jewelry_product_id,
+        body_region=effective_body_region,
         anatomical_site_detail=payload.anatomical_site_detail.strip(),
         sterilization_lot=(
             payload.sterilization_lot.strip() if payload.sterilization_lot else None
@@ -268,6 +274,9 @@ async def create_piercing_procedure(
         metadata_diff={
             "client_id": str(client.id),
             "service_id": str(service.id),
+            "body_region": (
+                effective_body_region.value if effective_body_region else None
+            ),
             "jewelry_product_id": (
                 str(payload.jewelry_product_id) if payload.jewelry_product_id else None
             ),

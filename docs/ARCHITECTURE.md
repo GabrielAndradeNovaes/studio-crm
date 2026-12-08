@@ -1,6 +1,6 @@
 # Arquitetura do Sistema — Studio Flow SaaS (Piercing & Tatuagem)
 
-Documento arquitetural de referência do monorepo **Studio Flow SaaS**, sincronizado com o estado real do código após a **Fase 6.5 (Auditoria AppSec & Integridade Financeira)**.
+Documento arquitetural de referência do monorepo **Studio Flow SaaS**, sincronizado com o estado real do código após a **Fase 7A (Módulo de Campanhas e Segmentação WhatsApp + LGPD)**.
 
 ---
 
@@ -14,6 +14,7 @@ flowchart TD
         AuthUI["Auth & Multi-Studio Switcher\n(JWT in-memory + Silent Refresh)"]
         CoreUI["Core UI\n(Clientes, Agenda, Anamnese, PDV, Caixa, Comissões, DRE, Auditoria)"]
         PiercingUI["Módulo Piercing UI\n(Perfurações, Joias/Kardex, Ficha Técnica/Downsize)"]
+        MarketingUI["Módulo WhatsApp Marketing UI\n(Segmentação LGPD, Templates, Fila Assistida wa.me)"]
     end
 
     subgraph API["FastAPI Backend (/api/v1)"]
@@ -21,26 +22,29 @@ flowchart TD
         Guards["Security & Tenant Guards\n(get_current_principal -> get_active_tenant_context -> require_roles / require_module)"]
         CoreDomains["Domínios Core\n(auth, studios, users, clients, appointments, anamnesis, finance, audit)"]
         PiercingDomain["Domínio Vertical: Piercing\n(services, inventory/Kardex, procedures/downsize)"]
+        MarketingDomain["Domínio Comercial: Marketing\n(templates, audience/LGPD, campaigns, providers plugáveis)"]
         TattooDomain["Domínio Vertical: Tattoo (Extensível)\n(tattoo router + SaleItemKind.TATTOO_SESSION)"]
         RepoLayer["Camada de Persistência Multi-Tenant\n(with_loader_criteria + BaseTenantRepository)"]
     end
 
-    DB[("PostgreSQL 16\n24 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
+    DB[("PostgreSQL 16\n27 Tabelas • UUID PKs • NUMERIC(12,2) • TIMESTAMPTZ")]
 
     Client -->|HTTPS + Bearer JWT + HttpOnly Cookie| MW
     MW --> Guards
     Guards --> CoreDomains
     Guards --> PiercingDomain
+    Guards --> MarketingDomain
     Guards --> TattooDomain
     CoreDomains --> RepoLayer
     PiercingDomain --> RepoLayer
+    MarketingDomain --> RepoLayer
     TattooDomain --> RepoLayer
     RepoLayer --> DB
 ```
 
 ### Regras de Fronteira Modular
 1. **Domínios `core/`** (`studios`, `users`, `auth`, `clients`, `appointments`, `anamnesis`, `finance`, `audit`) independem de nicho específico ou parametrizam o módulo via coluna `module` (`"piercing"` | `"tattoo"`) e enum `SaleItemKind` (`PIERCING_SERVICE`, `PIERCING_PRODUCT`, `TATTOO_SESSION`).
-2. **Domínios de Módulo** (`domains/piercing`, `domains/tattoo`) são protegidos por `Depends(require_module("<modulo>"))` em `core/module_guard.py`. Se um estúdio não possuir o módulo em `studios.enabled_modules`, a API bloqueia imediatamente com `403 MODULE_DISABLED` e o `ModuleRoute` oculta/redireciona no frontend.
+2. **Domínios de Módulo** (`domains/piercing`, `domains/tattoo`, `domains/marketing`) são protegidos por `Depends(require_module("<modulo>"))` em `core/module_guard.py` (`"piercing"`, `"tattoo"`, `"whatsapp_marketing"`). Se um estúdio não possuir o módulo em `studios.enabled_modules`, a API bloqueia imediatamente com `403 MODULE_DISABLED` e o `ModuleRoute` oculta/redireciona no frontend.
 
 ---
 
@@ -62,7 +66,7 @@ crm/
 │   └── scripts/                     # backup/restore, deploy, smoke_test e coletor unificado collect_metrics.py
 ├── docs/
 │   ├── ARCHITECTURE.md              # Este documento (arquitetura, segurança, RBAC, rotas e topologia)
-│   ├── DATABASE.md                  # Modelagem ER, dicionário das 24 tabelas e regras ACID
+│   ├── DATABASE.md                  # Modelagem ER, dicionário das 27 tabelas e regras ACID
 │   ├── DEPLOY.md                    # Runbook completo de VPS Ubuntu, DNS, TLS, SMTP, Cron/R2 e Rollback
 │   └── METRICS.md                   # Radiografia viva de LOC, AST, complexidade Radon e cobertura Pytest-Cov
 ├── backend/
@@ -71,12 +75,12 @@ crm/
 │   ├── requirements.txt             # Dependências estritas de runtime (usadas por Dockerfile.prod)
 │   ├── requirements-dev.txt         # Dependências de teste, cobertura e análise estática (dev/CI)
 │   ├── entrypoint.prod.sh           # Migrations sob pg_advisory_lock + inicialização dos workers
-│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0007)
+│   ├── alembic/                     # Ambiente de migrações e histórico (0001 a 0008)
 │   ├── pyproject.toml               # Dependências Python 3.12+, FastAPI, SQLAlchemy 2.0, Pytest
 │   ├── app/
 │   │   ├── main.py                  # Factory FastAPI, CORS guard, headers HTTP e /health/*
 │   │   ├── cli.py                   # CLI administrativa (`python -m app.cli seed-superadmin`)
-│   │   ├── models_registry.py       # Registro central dos 24 modelos ORM para Alembic/testes
+│   │   ├── models_registry.py       # Registro central dos 27 modelos ORM para Alembic/testes
 │   │   ├── api/v1/router.py         # Agregador central de rotas `/api/v1`
 │   │   ├── core/
 │   │   │   ├── config.py            # Settings Pydantic + travas de segurança de produção
@@ -102,16 +106,17 @@ crm/
 │   │       │   ├── anamnesis/       # Templates versionados, fichas imutáveis (32 KB cap), snapshot de menor e link público
 │   │       │   ├── finance/         # PDV, regras flexíveis de comissão, livro-caixa, estornos e DRE
 │   │       │   └── audit/           # Consulta paginada da trilha LGPD exclusiva para OWNER
+│   │       ├── marketing/           # Templates, segmentação LGPD/ECA, fila assistida wa.me e providers plugáveis
 │   │       ├── piercing/
-│   │       │   ├── services/        # Catálogo por categoria (perfuração, troca, recolocação, downsize)
+│   │       │   ├── services/        # Catálogo por categoria e body_region (perfuração, troca, recolocação, downsize)
 │   │       │   ├── inventory/       # Joias/insumos e Kardex imutável (`SELECT ... FOR UPDATE`)
-│   │       │   └── procedures/      # Ficha técnica (lote de esterilização) e lembretes de downsize
+│   │       │   └── procedures/      # Ficha técnica (body_region, lote de esterilização) e lembretes de downsize
 │   │       └── tattoo/              # Esqueleto pronto do futuro módulo de tatuagem
-│   └── tests/                       # Suíte Pytest assíncrona (35 testes cobrindo Fases 1 a 6.5)
+│   └── tests/                       # Suíte Pytest assíncrona (40 testes cobrindo Fases 1 a 7A)
 └── frontend/
     └── src/
         ├── App.tsx                  # Roteamento SPA + Guards (Protected, Owner, Staff, Module)
-        ├── index.css                # Tokens visuais, tabelas @container, abas acessíveis e @media print
+        ├── index.css                # Tokens visuais, <progress>, tabelas @container, abas acessíveis e @media print
         ├── lib/
         │   ├── api.ts               # Cliente HTTP com JWT em memória, silent refresh e evento 403
         │   ├── dates.ts             # Cálculos IANA com `temporal-polyfill`, BRL e links WhatsApp
@@ -119,7 +124,7 @@ crm/
         ├── components/
         │   ├── layout/              # AppShell responsivo, ErrorBoundary e StudioBlockedScreen
         │   └── ui/                  # Primitivos, ModalDialog (<dialog>) e AccessibleTabs
-        └── features/                # Páginas modulares: auth, theme, studio, clients,
+        └── features/                # Páginas modulares: auth, theme, studio, clients, marketing,
                                      # appointments, anamnesis, piercing, pos, finance e audit
 ```
 
@@ -172,7 +177,8 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | Painel global SaaS (`/admin/studios`: criar, suspender, ativar planos/módulos) | **Sim** | Não | Não | Não |
 | Configurações do estúdio e taxas de pagamento (`/studios/current`) | — | **Leitura/Escrita** | Somente Leitura | Somente Leitura |
 | Gestão de equipe e `%` de comissões (`/team`) | — | **Completo** | Diretório básico | Diretório + próprio `/team/me` |
-| CRM de Clientes (`/clients`) | — | **Completo + Soft Delete** | **Completo + Soft Delete** | Criar / Editar / Consultar |
+| CRM de Clientes & Opt-in LGPD (`/clients`) | — | **Completo + Opt-in/Opt-out + Soft Delete** | **Completo + Opt-in/Opt-out + Soft Delete** | Criar / Editar / Consultar (sem opt-in) |
+| Campanhas & Segmentação WhatsApp (`/marketing/*`) | — | **Templates + Prévia + Criar/Cancelar + Fila** | **Operar Fila Assistida (`wa.me`)** | Bloqueado (`403` Anti-Poaching) |
 | Agenda Operacional (`/appointments`) | — | **Todos os profissionais** | **Todos os profissionais** | **Apenas própria agenda** |
 | Sinal de Agendamento (`/deposit` vs `/deposit/refund`) | — | Receber + **Estornar** | Apenas Receber | Não |
 | Templates de Anamnese (`/anamnesis/templates`) | — | **Criar/Versionar + Ler** | Ler | Ler |
@@ -265,7 +271,8 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | `GET` | `/api/v1/clients` | Todos do estúdio | Busca rápida por nome, WhatsApp ou e-mail + filtros (`only_minors`, `tag`) |
 | `GET` | `/api/v1/clients/{client_id}` | Todos do estúdio | Detalhes do cliente com idade calculada no fuso do estúdio |
 | `POST` | `/api/v1/clients` | Todos do estúdio | Cadastra cliente validando unicidade de WhatsApp e responsável legal (<18) |
-| `PATCH` | `/api/v1/clients/{client_id}` | Todos do estúdio | Atualiza cadastro preservando validação de menoridade |
+| `PATCH` | `/api/v1/clients/{client_id}` | Todos (`marketing_opt_in` só `OWNER`/`RECEPTION`) | Atualiza cadastro preservando validação de menoridade e opt-in LGPD |
+| `POST` | `/api/v1/clients/{client_id}/marketing-opt-out` | `OWNER`, `RECEPTION` | Revoga opt-in promocional em 1 clique, cancela envios pendentes e grava `MARKETING_OPT_OUT` |
 | `DELETE` | `/api/v1/clients/{client_id}` | `OWNER`, `RECEPTION` | Arquiva cliente via *soft delete* (`deleted_at`) |
 
 ### Agenda Operacional & Sinal (`/api/v1/appointments`)
@@ -341,6 +348,20 @@ Toda requisição operacional atravessa **duas barreiras independentes** para ga
 | `POST` | `/api/v1/finance/transactions/{id}/reverse` | `OWNER` | Gera contra-lançamento `REVERSAL` sem apagar o registro original |
 | `GET` | `/api/v1/finance/daily-register` | `OWNER`, `RECEPTION` | Caixa operacional do dia no fuso do estúdio (omite custos, despesas e lucro) |
 | `GET` | `/api/v1/finance/dashboard` | `OWNER` | Dashboard Executivo & DRE Simplificada do período |
+
+### Módulo Campanhas WhatsApp (`/api/v1/marketing` — requer módulo `"whatsapp_marketing"`)
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/marketing/templates` | `OWNER` | Lista modelos reutilizáveis de mensagem (`PROMOTION`, `REACTIVATION`, `BIRTHDAY`, `ANNOUNCEMENT`) |
+| `POST` | `/api/v1/marketing/templates` | `OWNER` | Cria modelo validando whitelist de variáveis contra template injection |
+| `PATCH` | `/api/v1/marketing/templates/{template_id}` | `OWNER` | Atualiza modelo reutilizável |
+| `DELETE` | `/api/v1/marketing/templates/{template_id}` | `OWNER` | *Soft delete* auditado do modelo |
+| `POST` | `/api/v1/marketing/audience/preview` | `OWNER` | Calcula funil LGPD/ECA (elegíveis, sem opt-in, menores <18, cooldown) e prévia interpolada (sem CPF/dados clínicos) |
+| `GET` | `/api/v1/marketing/campaigns` | `OWNER`, `RECEPTION` | Lista campanhas com contadores agregados em SQL (`GROUP BY status`) |
+| `POST` | `/api/v1/marketing/campaigns` | `OWNER` | Congela fila de destinatários elegíveis, renderiza mensagens e grava `CAMPAIGN_CREATED` |
+| `GET` | `/api/v1/marketing/campaigns/{campaign_id}` | `OWNER`, `RECEPTION` | Detalhe da campanha e fila de destinatários com deep-link `https://wa.me/...` |
+| `POST` | `/api/v1/marketing/campaigns/{campaign_id}/cancel` | `OWNER` | Cancela campanha ativa e registra `CAMPAIGN_CANCELLED` |
+| `PATCH` | `/api/v1/marketing/campaigns/{campaign_id}/recipients/{recipient_id}` | `OWNER`, `RECEPTION` | Atualiza status (`SENT`, `FAILED`, `SKIPPED`, `OPTED_OUT`) sob `FOR UPDATE` com auto-conclusão e cascata LGPD |
 
 ### Auditoria LGPD (`/api/v1/audit-logs`)
 | Método | Rota | Acesso | Descrição |

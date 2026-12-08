@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.enums import BodyRegion
+
 
 def _ensure_tz_utc(dt: datetime | None) -> datetime | None:
     if dt is None:
@@ -21,6 +23,7 @@ class PiercingProcedureCreateRequest(BaseModel):
     professional_id: uuid.UUID | None = None
     service_id: uuid.UUID
     jewelry_product_id: uuid.UUID | None = None
+    body_region: BodyRegion | None = None
     anatomical_site_detail: str = Field(..., min_length=2, max_length=160)
     sterilization_lot: str | None = Field(default=None, max_length=80)
     healing_notes: str | None = Field(default=None, max_length=4000)
@@ -35,6 +38,7 @@ class PiercingProcedureCreateRequest(BaseModel):
 
 class PiercingProcedureUpdateRequest(BaseModel):
     jewelry_product_id: uuid.UUID | None = None
+    body_region: BodyRegion | None = None
     anatomical_site_detail: str | None = Field(default=None, min_length=2, max_length=160)
     sterilization_lot: str | None = Field(default=None, max_length=80)
     healing_notes: str | None = Field(default=None, max_length=4000)
@@ -69,6 +73,7 @@ class PiercingProcedureResponse(BaseModel):
     service_name: str
     jewelry_product_id: uuid.UUID | None
     jewelry_name: str | None
+    body_region: BodyRegion | None
     anatomical_site_detail: str
     sterilization_lot: str | None
     healing_notes: str | None

@@ -167,6 +167,7 @@ export function PublicAnamnesisPage() {
   const [answers, setAnswers] = React.useState<Record<string, unknown>>({});
   const [guardianSignedName, setGuardianSignedName] = React.useState("");
   const [consentAccepted, setConsentAccepted] = React.useState(false);
+  const [marketingOptIn, setMarketingOptIn] = React.useState(false);
   const [signaturePayload, setSignaturePayload] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -220,6 +221,7 @@ export function PublicAnamnesisPage() {
           guardian_signed_name: guardianSignedName.trim() || null,
           consent_accepted: consentAccepted,
           signature_payload: signaturePayload,
+          marketing_opt_in: formView.is_minor ? false : marketingOptIn,
         }),
         skipAuthRefresh: true,
       });
@@ -377,6 +379,22 @@ export function PublicAnamnesisPage() {
                   : "Sua Assinatura"
               }
             />
+
+            {!formView.is_minor && (
+              <label className="flex min-h-[48px] cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-slate-50 p-3.5 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  name="marketing_opt_in"
+                  checked={marketingOptIn}
+                  onChange={(e) => setMarketingOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-slate-900"
+                />
+                <span>
+                  Aceito receber novidades e promoções do estúdio pelo WhatsApp —{" "}
+                  <span className="text-muted-foreground">opcional</span>
+                </span>
+              </label>
+            )}
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />

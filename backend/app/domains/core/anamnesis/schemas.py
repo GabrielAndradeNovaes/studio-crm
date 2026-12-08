@@ -153,6 +153,7 @@ class PublicAnamnesisSubmitRequest(BaseModel):
     guardian_signed_name: str | None = Field(default=None, max_length=160)
     consent_accepted: bool
     signature_payload: SignaturePayloadStr
+    marketing_opt_in: bool = False
 
 
 class PublicAnamnesisSubmittedResponse(BaseModel):

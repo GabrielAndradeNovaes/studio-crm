@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Percent,
   Settings,
   ShieldAlert,
@@ -88,6 +89,9 @@ export function AppShell() {
   const hasPiercing = Boolean(
     currentStudio?.enabled_modules?.includes("piercing")
   );
+  const hasWhatsappMarketing = Boolean(
+    currentStudio?.enabled_modules?.includes("whatsapp_marketing")
+  );
 
   const navItems = [
     ...(currentStudio
@@ -130,6 +134,17 @@ export function AppShell() {
             label: "Clientes",
             icon: ContactRound,
           },
+          ...(hasWhatsappMarketing &&
+          (currentStudio.role === "OWNER" ||
+            currentStudio.role === "RECEPTION")
+            ? [
+                {
+                  to: "/marketing/campaigns",
+                  label: "Campanhas WhatsApp",
+                  icon: Megaphone,
+                },
+              ]
+            : []),
           {
             to: "/anamnesis",
             label: "Anamnese",

@@ -16,6 +16,8 @@ export function SuperAdminPage() {
   const [ownerEmail, setOwnerEmail] = React.useState("");
   const [ownerPassword, setOwnerPassword] = React.useState("");
   const [enableTattoo, setEnableTattoo] = React.useState(false);
+  const [enableWhatsappMarketing, setEnableWhatsappMarketing] =
+    React.useState(true);
 
   const studiosQuery = useQuery({
     queryKey: ["superadmin-studios"],
@@ -23,18 +25,22 @@ export function SuperAdminPage() {
   });
 
   const createStudioMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<StudioDetails>("/admin/studios", {
+    mutationFn: () => {
+      const modules = ["piercing"];
+      if (enableTattoo) modules.push("tattoo");
+      if (enableWhatsappMarketing) modules.push("whatsapp_marketing");
+      return apiFetch<StudioDetails>("/admin/studios", {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          enabled_modules: enableTattoo ? ["piercing", "tattoo"] : ["piercing"],
+          enabled_modules: modules,
           subscription_status: "ACTIVE",
           owner_name: ownerName.trim(),
           owner_email: ownerEmail.trim(),
           owner_password: ownerPassword || null,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["superadmin-studios"] });
       setCreateOpen(false);
@@ -119,6 +125,14 @@ export function SuperAdminPage() {
             <tbody className="divide-y divide-border">
               {studiosQuery.data?.map((st) => {
                 const hasTattoo = st.enabled_modules.includes("tattoo");
+                const hasMarketing =
+                  st.enabled_modules.includes("whatsapp_marketing");
+                const toggleModule = (mod: string) => {
+                  const next = st.enabled_modules.includes(mod)
+                    ? st.enabled_modules.filter((m) => m !== mod)
+                    : [...st.enabled_modules, mod];
+                  return next.length > 0 ? next : ["piercing"];
+                };
                 return (
                   <tr key={st.id}>
                     <th scope="row" className="px-5 py-3.5 text-left font-medium">
@@ -158,9 +172,23 @@ export function SuperAdminPage() {
                           onClick={() =>
                             patchGovernanceMutation.mutate({
                               studioId: st.id,
-                              enabled_modules: hasTattoo
-                                ? ["piercing"]
-                                : ["piercing", "tattoo"],
+                              enabled_modules: toggleModule(
+                                "whatsapp_marketing"
+                              ),
+                            })
+                          }
+                        >
+                          {hasMarketing
+                            ? "Desativar WhatsApp Mkt"
+                            : "Ativar WhatsApp Mkt"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            patchGovernanceMutation.mutate({
+                              studioId: st.id,
+                              enabled_modules: toggleModule("tattoo"),
                             })
                           }
                         >
@@ -261,6 +289,17 @@ export function SuperAdminPage() {
           <label className="flex items-center gap-2 text-sm font-medium">
             <input
               type="checkbox"
+              name="enable_whatsapp_marketing"
+              checked={enableWhatsappMarketing}
+              onChange={(e) => setEnableWhatsappMarketing(e.target.checked)}
+              className="h-4 w-4 accent-slate-900"
+            />
+            Habilitar Módulo Campanhas WhatsApp (Plano Pro)
+          </label>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              name="enable_tattoo"
               checked={enableTattoo}
               onChange={(e) => setEnableTattoo(e.target.checked)}
               className="h-4 w-4 accent-slate-900"
